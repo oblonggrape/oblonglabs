@@ -1,0 +1,9 @@
+---
+import Footer from '@astrojs/starlight/components/Footer.astro';
+import BuiltInUSA from './BuiltInUSA.astro';
+---
+<Footer><slot /></Footer>
+<div class="docs-origin"><BuiltInUSA /></div>
+<style>
+  .docs-origin {margin-top:32px;padding-top:20px;border-top:1px solid var(--divider);font-size:10px;letter-spacing:.04em;text-transform:uppercase;}
+</style>

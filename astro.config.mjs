@@ -12,7 +12,7 @@ export default defineConfig({
     description: 'Practical training in building software with AI, based on the Oblong Labs development process.',
     favicon: '/favicon.svg',
     customCss: ['./src/styles/docs.css'],
-    components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro' },
+    components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro', Footer: './src/components/DocsFooter.astro' },
     sidebar: [{ label: 'Training', items: [
       { label: 'Overview', slug: 'learning' },
     ] }],
