@@ -34,7 +34,7 @@ npm run preview
 - `src/styles/global.css`: brand colors, typography, responsive layout and design tokens.
 - `Assets/`: original supplied references, preserved unchanged.
 
-The training area introduces planned AI-assisted Apple app development training for experienced technology professionals. Pricing, pilot participants, program duration and enrollment details remain unpublished. Branding mechanics are documented in the project files rather than in public pages. It clearly states that training is in development. There is no authentication, payment or LMS integration.
+The training area introduces planned training in the AI-assisted development process behind Oblong Labs apps and websites. Pricing, pilot participants, program duration and enrollment details remain unpublished. Branding mechanics are documented in the project files rather than in public pages. It clearly states that training is in development. There is no authentication, payment or LMS integration.
 
 ## Deployment
 

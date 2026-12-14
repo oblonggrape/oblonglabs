@@ -9,7 +9,7 @@ export default defineConfig({
   build: { inlineStylesheets: 'always' },
   integrations: [starlight({
     title: 'oblong labs',
-    description: 'Practical training in AI-assisted app development from Oblong Labs.',
+    description: 'Practical training in building software with AI, based on the Oblong Labs development process.',
     favicon: '/favicon.svg',
     customCss: ['./src/styles/docs.css'],
     components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro' },
