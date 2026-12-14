@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 export default defineConfig({
-  site: process.env.SITE_URL || undefined,
+  site: process.env.SITE_URL || 'https://oblonggrape.com',
   base: process.env.BASE_PATH || '/',
   trailingSlash: 'always',
   // Keep page styling with the HTML so a separate CSS request cannot leave it unstyled.

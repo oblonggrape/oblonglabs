@@ -40,13 +40,13 @@ The training area introduces planned AI-assisted Apple app development training 
 
 Deploy the generated `dist/` directory with any static host. Set the host's build command to `npm ci && npm run build` and output directory to `dist`. Use the lockfile committed with this project.
 
-Set `SITE_URL` to the final origin when available so the marketing pages emit canonical URLs. For a subdirectory deployment, also set `BASE_PATH` (for example `/oblong/`) during the build; internal marketing navigation and Starlight use this base.
+`SITE_URL` defaults to `https://oblonggrape.com` so canonical and sharing URLs use the custom domain. The GitHub Pages workflow explicitly builds with that origin and `BASE_PATH=/`. For a subdirectory deployment, also set `BASE_PATH` (for example `/oblong/`) during the build; internal marketing navigation and Starlight use this base.
 
 ```sh
-SITE_URL=https://your-confirmed-domain.example npm run build
+SITE_URL=https://oblonggrape.com BASE_PATH=/ npm run build
 ```
 
-The domain above is a deployment example only, not a product link. GitHub Pages deployment is configured in `.github/workflows/deploy.yml` for `https://oblonggrape.github.io/oblonglabs/`. In repository Settings → Pages, select **GitHub Actions** as the source. Commit and push the workflow to `main` to deploy; subsequent pushes redeploy automatically. No deployment secrets are required. Configure a static 404 fallback to `404.html` on your host.
+GitHub Pages deployment is configured in `.github/workflows/deploy.yml` for `https://oblonggrape.com/`. `public/CNAME` preserves the custom hostname in the published artifact. Keep the base path at `/` for this domain; the former repository path `/oblonglabs/` breaks navigation and asset requests on the custom domain. In repository Settings → Pages, select **GitHub Actions** as the source. Commit and push the workflow to `main` to deploy; subsequent pushes redeploy automatically. No deployment secrets are required. Configure a static 404 fallback to `404.html` on your host.
 
 ## Theme behavior
 
