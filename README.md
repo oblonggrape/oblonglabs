@@ -1,6 +1,6 @@
 # Oblong Labs
 
-A static-first Astro + TypeScript studio website, with Starlight for learning resources. Read [BRAND.md](./BRAND.md) before changing the identity.
+A static-first Astro + TypeScript studio website, with Starlight for the planned training offering. Read [BRAND.md](./BRAND.md) before changing the identity.
 
 ## Development
 
@@ -25,7 +25,7 @@ npm run preview
 ## Structure
 
 - `src/pages/`: home, products, about, contact and 404.
-- `src/content/docs/learning/`: Starlight learning content. Add Markdown/MDX and update the sidebar in `astro.config.mjs` as resources become available.
+- `src/content/docs/learning/`: Starlight training content. The existing `/learning/` URL is retained for published links. Add materials and update the sidebar in `astro.config.mjs` as the offering develops.
 - `src/components/`: shared logo, wordmark, branding, navigation, footer and product list.
 - `src/data/site.ts`: products, optional URLs, screenshot paths, platforms, status, contact and GitHub link. Unset fields do not produce fake links.
 - `src/brand/mark.svg`: canonical logo geometry.
@@ -34,7 +34,7 @@ npm run preview
 - `src/styles/global.css`: brand colors, typography, responsive layout and design tokens.
 - `Assets/`: original supplied references, preserved unchanged.
 
-The current learning area includes a short overview. Branding mechanics are documented in the project files rather than in public pages. It does not advertise available courses. There is no authentication, payment or LMS integration.
+The training area introduces planned AI-assisted Apple app development training for experienced technology professionals. Pricing, pilot participants, program duration and enrollment details remain unpublished. Branding mechanics are documented in the project files rather than in public pages. It clearly states that training is in development. There is no authentication, payment or LMS integration.
 
 ## Deployment
 

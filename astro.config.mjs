@@ -7,11 +7,11 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [starlight({
     title: 'oblong labs',
-    description: 'Notes and resources from Oblong Labs.',
+    description: 'Practical training in AI-assisted app development from Oblong Labs.',
     favicon: '/favicon.svg',
     customCss: ['./src/styles/docs.css'],
     components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro' },
-    sidebar: [{ label: 'Learning', items: [
+    sidebar: [{ label: 'Training', items: [
       { label: 'Overview', slug: 'learning' },
     ] }],
     pagefind: false,
