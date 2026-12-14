@@ -1,0 +1,8 @@
+---
+import { products, type Product } from '../data/site';
+interface Props { items?: Product[] }
+const { items = products } = Astro.props;
+---
+<div class="product-list">{items.map((product, i) => <article class="product-row" style={`--product-accent:var(--${product.color})`}>
+  <span class="product-index">0{i + 1}</span><div class="product-name"><span class="product-dot" aria-hidden="true"></span><h3>{product.name}</h3><span class="product-category">{product.category}</span></div><div class="product-description"><p>{product.description}</p>{(product.platform || product.status) && <p>{[product.platform, product.status].filter(Boolean).join(' · ')}</p>}{product.screenshot && <img src={product.screenshot} alt={`${product.name} application interface`} loading="lazy" />}</div>{product.url && <a class="product-link" href={product.url}>{product.linkLabel ?? 'Visit website'} <span aria-hidden="true">↗</span></a>}
+</article>)}</div>

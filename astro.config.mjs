@@ -1,0 +1,20 @@
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+export default defineConfig({
+  site: process.env.SITE_URL || undefined,
+  base: process.env.BASE_PATH || '/',
+  trailingSlash: 'always',
+  integrations: [starlight({
+    title: 'oblong labs',
+    description: 'Notes and resources from Oblong Labs.',
+    favicon: '/favicon.svg',
+    customCss: ['./src/styles/docs.css'],
+    components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro' },
+    sidebar: [{ label: 'Learning', items: [
+      { label: 'Overview', slug: 'learning' },
+    ] }],
+    pagefind: false,
+    editLink: undefined,
+  })],
+});

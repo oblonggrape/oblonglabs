@@ -1,0 +1,14 @@
+---
+import { combinations, storageKey, themeTokens } from '../brand/colors';
+const themes = combinations.map(themeTokens);
+---
+<script is:inline define:vars={{ themes, storageKey }}>
+  // Restore before first paint, without an initial color transition.
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+    if (Number.isInteger(saved?.last) && themes[saved.last]) {
+      for (const [role, value] of Object.entries(themes[saved.last])) document.documentElement.style.setProperty(role, value);
+      document.documentElement.dataset.siteTheme = String(saved.last);
+    }
+  } catch { /* The static fallback remains usable without storage. */ }
+</script>

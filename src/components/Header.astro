@@ -1,0 +1,7 @@
+---
+import Brand from './Brand.astro';
+import { withBase } from '../data/site';
+const links = [['Products', '/products/'], ['Learning', '/learning/'], ['About', '/about/'], ['Contact', '/contact/']];
+const path = Astro.url.pathname;
+---
+<header class="site-header"><div class="shell header-inner"><Brand /><nav aria-label="Main navigation">{links.map(([label, href]) => <a href={withBase(href!)} aria-current={path === withBase(href!) ? 'page' : undefined}>{label}</a>)}</nav></div></header>

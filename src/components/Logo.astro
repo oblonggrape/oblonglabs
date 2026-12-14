@@ -1,0 +1,6 @@
+---
+import mark from '../brand/mark.svg?raw';
+interface Props { class?: string; watch?: boolean }
+const { class: className = '', watch = false } = Astro.props;
+---
+<span class:list={['logo-symbol', className]} data-logo-watch={watch || undefined} set:html={mark} />

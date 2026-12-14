@@ -1,0 +1,12 @@
+---
+import ProductList from './ProductList.astro';
+import { labProjects } from '../data/site';
+---
+<section class="lab-projects" aria-labelledby="lab-projects-title">
+  <div class="section-heading"><div><h2 id="lab-projects-title">From the lab</h2></div><p>Audio experiments, developer tools<br class="desktop-break" /> and desktop utilities.</p></div>
+  <ProductList items={labProjects} />
+</section>
+<style>
+  .lab-projects { margin-top:72px; }
+  @media(max-width:680px) { .lab-projects { margin-top:48px; } }
+</style>

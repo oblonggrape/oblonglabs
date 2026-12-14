@@ -1,0 +1,63 @@
+# Oblong Labs
+
+A static-first Astro + TypeScript studio website, with Starlight for learning resources. Read [BRAND.md](./BRAND.md) before changing the identity.
+
+## Development
+
+Use Node 22.12+ (Node 24+ recommended) and npm.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Astro. Production checks:
+
+```sh
+npm run check
+npm test
+npm run build
+npm run preview
+```
+
+`npm test` exercises the curated color selection algorithm using Node's built-in test runner (Node 22.18+ or 24+). No client framework is required.
+
+## Structure
+
+- `src/pages/`: home, products, about, contact and 404.
+- `src/content/docs/learning/`: Starlight learning content. Add Markdown/MDX and update the sidebar in `astro.config.mjs` as resources become available.
+- `src/components/`: shared logo, wordmark, branding, navigation, footer and product list.
+- `src/data/site.ts`: products, optional URLs, screenshot paths, platforms, status, contact and GitHub link. Unset fields do not produce fake links.
+- `src/brand/mark.svg`: canonical logo geometry.
+- `src/brand/colors.ts`: exact runtime palette, accessible semantic themes and shuffled selection algorithm.
+- `src/scripts/brand.ts`: site-wide theme application and gesture guards; no framework or network calls.
+- `src/styles/global.css`: brand colors, typography, responsive layout and design tokens.
+- `Assets/`: original supplied references, preserved unchanged.
+
+The current learning area includes a short overview. Branding mechanics are documented in the project files rather than in public pages. It does not advertise available courses. There is no authentication, payment or LMS integration.
+
+## Deployment
+
+Deploy the generated `dist/` directory with any static host. Set the host's build command to `npm ci && npm run build` and output directory to `dist`. Use the lockfile committed with this project.
+
+Set `SITE_URL` to the final origin when available so the marketing pages emit canonical URLs. For a subdirectory deployment, also set `BASE_PATH` (for example `/oblong/`) during the build; internal marketing navigation and Starlight use this base.
+
+```sh
+SITE_URL=https://your-confirmed-domain.example npm run build
+```
+
+The domain above is a deployment example only, not a product link. No hosting provider or deployment credentials have been configured. Configure a static 404 fallback to `404.html` on your host.
+
+## Theme behavior
+
+Eight curated Earth Mode themes update main and inverse surfaces, text, dividers, accents and canonical logo blocks through semantic CSS tokens. No layout, spacing, typography or product artwork changes. `npm test` verifies exact palette endpoints, text contrast (4.5:1), mark/divider contrast (3:1), stored-state validation and repeat avoidance.
+
+Click or tap a non-interactive area to switch. Native/ARIA controls, links, navigation, forms, editable/draggable content, modified clicks, selection gestures, long presses and scrolling are excluded. The hero logo remains an explicit theme button. A Change colors button in the marketing footer and Starlight header supports Enter/Space and screen-reader status announcements. Future custom widgets should use semantic controls or `data-no-theme-switch`.
+
+The active theme and shuffled bag persist in sessionStorage throughout same-tab navigation, refresh and history restoration. ThemeHead restores tokens before first paint. Without storage, interaction still works in memory, with the Paper theme as the next document's fallback. Without JavaScript, static Paper colors remain usable.
+
+Transitions cover only color properties for 150ms and turn off for reduced motion. A 280ms gesture commit window protects double/triple-click selection. There are no automatic theme changes when scrolling, returning to a tab or refreshing. Product accent colors, logos and screenshots remain unchanged. The favicon is generated from canonical geometry before dev/build.
+
+## Dependency audit
+
+The initial install reports six moderate advisories in the transitive `css-what` / `css-select` / SVGO dependency chain. npm currently suggests downgrading Astro and Starlight across major versions to avoid that chain; this project does not apply that breaking downgrade or force an unverified parser override. Recheck upstream fixes with `npm audit` before deployment. This site generates static output and does not accept user-supplied SVG or CSS.

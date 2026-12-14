@@ -1,0 +1,15 @@
+{
+  "name": "oblong-labs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/favicon.mjs && astro dev --host 127.0.0.1",
+    "build": "node scripts/favicon.mjs && astro build",
+    "preview": "astro preview --host 127.0.0.1",
+    "check": "astro check",
+    "test": "node --experimental-strip-types --test src/brand/colors.test.ts"
+  },
+  "dependencies": { "@astrojs/starlight": "^0.43.3", "astro": "^7.2.10" },
+  "devDependencies": { "@astrojs/check": "^0.9.9", "typescript": "^5.9.3" }
+}

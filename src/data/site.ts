@@ -1,0 +1,55 @@
+export const site = { name: 'Oblong Labs', contactEmail: '', githubUrl: '' };
+export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+export interface Product { name: string; category: string; description: string; color: string; url?: string; linkLabel?: string; screenshot?: string; platform?: string; status?: string }
+export const products: Product[] = [
+  { name: 'MapState', category: 'Spatial tools', description: 'Native geographic information systems and spatial data tools.', color: 'water', url: 'https://oblonggrape.github.io/mapstate-home/' },
+  { name: 'chopwell', category: 'Music & audio', description: 'Native music creation, sampling and audio production software.', color: 'flowers', url: 'https://oblonggrape.github.io/chopwell-home/' },
+  {
+    name: 'Glowflux',
+    category: 'Audio effects',
+    description: 'An audio-effects plug-in combining fuzz, modulation, tape-style processing and echo in an interactive modular rack. Patch cables let users rearrange the signal path, while an audio-reactive interface brings the controls to life.',
+    color: 'wildflowers',
+    platform: 'Mac · C++ / JUCE',
+    status: 'In development',
+  },
+  {
+    name: 'MonochromePod',
+    category: 'Music discovery',
+    description: 'An experimental, album-focused music discovery and listening app. It connects Apple Music’s catalog with detailed credits from MusicBrainz, letting you follow the musicians, producers and collaborators behind a record to discover what else they’ve made. It also explores listening together, with shared queues and coordinated playback across devices on the same Wi-Fi network.',
+    color: 'wildflowers',
+    platform: 'Mac, iPhone and iPad',
+    status: 'Experimental · TestFlight beta',
+    url: 'https://testflight.apple.com/join/mcZAY8MD',
+    linkLabel: 'Try the TestFlight beta',
+  },
+  {
+    name: 'AquaState',
+    category: 'Aquarium care',
+    description: 'Aquarium care, organized. A native app that helps aquarium keepers track water changes, feeding and fertilization across multiple tanks. Custom care schedules, reminders and detailed histories make everyday maintenance easier to manage.',
+    color: 'water',
+    platform: 'iPhone, iPad and Mac',
+    status: 'TestFlight beta',
+    url: 'https://testflight.apple.com/join/Ha8veKPe',
+    linkLabel: 'Try the TestFlight beta',
+  },
+  { name: 'GrowState', category: 'Cultivation', description: 'Cultivation journaling and plant management software.', color: 'vegetation', url: 'https://apps.apple.com/us/app/growstate/id6825913906', linkLabel: 'View on the App Store' },
+];
+
+export const labProjects: Product[] = [
+  {
+    name: 'MacRemote',
+    category: 'Developer tools',
+    description: 'An iPhone app and Mac companion for managing builds across a local network. Discover Xcode projects, start builds, follow logs, and install apps on paired iPhones, with encrypted pairing between the phone and Mac.',
+    color: 'water',
+    platform: 'Mac and iPhone',
+    status: 'Development prototype',
+  },
+  {
+    name: 'FileExplorer',
+    category: 'Desktop utilities',
+    description: 'A native Mac file browser with expandable folders, favorites, Quick Look and keyboard navigation. Supports everyday file operations—including copying, moving, renaming and moving items to Trash—with undo support and safeguards against accidental overwrites.',
+    color: 'soil',
+    platform: 'Mac',
+    status: 'Development prototype',
+  },
+];
