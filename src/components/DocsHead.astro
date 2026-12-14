@@ -1,6 +1,8 @@
 ---
 import Head from '@astrojs/starlight/components/Head.astro';
+import PreviewHead from './PreviewHead.astro';
 import ThemeHead from './ThemeHead.astro';
 ---
 <Head><slot /></Head>
 <ThemeHead />
+<PreviewHead pageMetadata={false} />

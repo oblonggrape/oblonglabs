@@ -10,6 +10,13 @@
     "check": "astro check",
     "test": "node --experimental-strip-types --test src/brand/colors.test.ts"
   },
-  "dependencies": { "@astrojs/starlight": "^0.43.3", "astro": "^7.2.10" },
-  "devDependencies": { "@astrojs/check": "^0.9.9", "typescript": "^5.9.3" }
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.2.10"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.9",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3"
+  }
 }

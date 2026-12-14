@@ -1,4 +1,5 @@
 ---
+import PreviewHead from '../components/PreviewHead.astro';
 import ThemeHead from '../components/ThemeHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
@@ -7,4 +8,4 @@ import { withBase } from '../data/site';
 interface Props { title: string; description?: string }
 const { title, description = 'Oblong Labs is an independent software development and product design studio. Building useful software for maps, music and growing things.' } = Astro.props;
 ---
-<!doctype html><html lang="en"><head><meta charset="UTF-8" /><ThemeHead /><meta name="viewport" content="width=device-width" /><meta name="description" content={description} /><meta name="theme-color" content="#FFFFFF" /><title>{title} — Oblong Labs</title><link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />{Astro.site && <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />}<script>import '../scripts/brand';</script></head><body id="top"><a class="skip-link" href="#main">Skip to content</a><Header /><main id="main"><slot /></main><Footer /></body></html>
+<!doctype html><html lang="en"><head><meta charset="UTF-8" /><ThemeHead /><meta name="viewport" content="width=device-width" /><meta name="description" content={description} /><meta name="theme-color" content="#FFFFFF" /><title>{title} — Oblong Labs</title><PreviewHead title={`${title} — Oblong Labs`} description={description} /><link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />{Astro.site && <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />}<script>import '../scripts/brand';</script></head><body id="top"><a class="skip-link" href="#main">Skip to content</a><Header /><main id="main"><slot /></main><Footer /></body></html>

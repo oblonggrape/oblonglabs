@@ -61,3 +61,5 @@ Transitions cover only color properties for 150ms and turn off for reduced motio
 ## Dependency audit
 
 The initial install reports six moderate advisories in the transitive `css-what` / `css-select` / SVGO dependency chain. npm currently suggests downgrading Astro and Starlight across major versions to avoid that chain; this project does not apply that breaking downgrade or force an unverified parser override. Recheck upstream fixes with `npm audit` before deployment. This site generates static output and does not accept user-supplied SVG or CSS.
+
+Sharing previews use explicit Open Graph metadata, PNG favicons and an Apple touch icon. All assets are generated from the canonical mark by `scripts/favicon.mjs` before dev/build. Messages and other clients may retain older previews for previously shared URLs until their caches expire.
