@@ -1,0 +1,14 @@
+---
+import ComingSoon from './ComingSoon.astro';
+---
+<section class="training-announcement" aria-labelledby="training-announcement-title">
+  <ComingSoon />
+  <h2 id="training-announcement-title">From an empty folder<br />to deployment.</h2>
+  <p>Learn to build and ship apps for Mac, iPhone and iPad with SwiftUI and AI-assisted development tools.</p>
+</section>
+<style>
+  .training-announcement {padding:36px;background:var(--panel-surface);color:var(--panel-ink);border:1px solid var(--panel-ink);}
+  .training-announcement h2 {color:inherit;font-size:clamp(30px,3.8vw,48px);font-weight:500;letter-spacing:-.055em;line-height:1.05;margin:28px 0 20px;}
+  .training-announcement p {font-size:15px;line-height:1.75;max-width:490px;}
+  @media(max-width:680px){.training-announcement {padding:25px;}.training-announcement h2{font-size:34px;}}
+</style>
