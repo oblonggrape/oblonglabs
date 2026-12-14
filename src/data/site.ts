@@ -7,10 +7,12 @@ export const products: Product[] = [
   {
     name: 'Glowflux',
     category: 'Audio effects',
-    description: 'An audio-effects plug-in combining fuzz, modulation, tape-style processing and echo in an interactive modular rack. Patch cables let users rearrange the signal path, while an audio-reactive interface brings the controls to life.',
+    description: 'A creative audio-effects app for macOS. Fuzz, swirling modulation, worn-tape textures and analog-style echoes in a playful rack with hands-on cable routing.',
     color: 'wildflowers',
-    platform: 'Mac · C++ / JUCE',
+    platform: 'macOS · Standalone, AU and VST3',
     status: 'In development',
+    url: '/glowflux/',
+    linkLabel: 'Explore Glowflux',
   },
   {
     name: 'MonochromePod',
