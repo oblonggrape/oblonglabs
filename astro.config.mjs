@@ -5,6 +5,8 @@ export default defineConfig({
   site: process.env.SITE_URL || undefined,
   base: process.env.BASE_PATH || '/',
   trailingSlash: 'always',
+  // Keep page styling with the HTML so a separate CSS request cannot leave it unstyled.
+  build: { inlineStylesheets: 'always' },
   integrations: [starlight({
     title: 'oblong labs',
     description: 'Practical training in AI-assisted app development from Oblong Labs.',

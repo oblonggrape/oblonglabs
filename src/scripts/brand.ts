@@ -22,8 +22,9 @@ function change() {
     status.textContent = `${combinations[next.index]!.name} colors selected.`;
   });
 }
-apply(state.last ?? 0);
-save();
+const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+if (navigation?.type === 'reload') change();
+else { apply(state.last ?? 0); save(); }
 // Enable transitions only after the restored theme has painted.
 requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.themeReady = ''; }));
 

@@ -54,12 +54,14 @@ Eight curated Earth Mode themes update main and inverse surfaces, text, dividers
 
 Click or tap a non-interactive area to switch. Native/ARIA controls, links, navigation, forms, editable/draggable content, modified clicks, selection gestures, long presses and scrolling are excluded. The hero logo remains an explicit theme button. A Change colors button in the marketing footer and Starlight header supports Enter/Space and screen-reader status announcements. Future custom widgets should use semantic controls or `data-no-theme-switch`.
 
-The active theme and shuffled bag persist in sessionStorage throughout same-tab navigation, refresh and history restoration. ThemeHead restores tokens before first paint. Without storage, interaction still works in memory, with the Paper theme as the next document's fallback. Without JavaScript, static Paper colors remain usable.
+The active theme and shuffled bag persist in sessionStorage throughout same-tab navigation and history restoration. Refresh advances the shuffled bag to a different approved theme. ThemeHead restores tokens before first paint. Without storage, interaction still works in memory, with the Paper theme as the next document's fallback. Without JavaScript, static Paper colors remain usable.
 
-Transitions cover only color properties for 150ms and turn off for reduced motion. A 280ms gesture commit window protects double/triple-click selection. There are no automatic theme changes when scrolling, returning to a tab or refreshing. Product accent colors, logos and screenshots remain unchanged. The favicon is generated from canonical geometry before dev/build.
+Transitions cover only color properties for 150ms and turn off for reduced motion. A 280ms gesture commit window protects double/triple-click selection. Refresh also changes the theme; scrolling and returning to a tab do not. Product accent colors, logos and screenshots remain unchanged. The favicon is generated from canonical geometry before dev/build.
 
 ## Dependency audit
 
 The initial install reports six moderate advisories in the transitive `css-what` / `css-select` / SVGO dependency chain. npm currently suggests downgrading Astro and Starlight across major versions to avoid that chain; this project does not apply that breaking downgrade or force an unverified parser override. Recheck upstream fixes with `npm audit` before deployment. This site generates static output and does not accept user-supplied SVG or CSS.
 
 Sharing previews use explicit Open Graph metadata, PNG favicons and an Apple touch icon. All assets are generated from the canonical mark by `scripts/favicon.mjs` before dev/build. Messages and other clients may retain older previews for previously shared URLs until their caches expire.
+
+Production styles are embedded with `build.inlineStylesheets: always` so each page carries its styling rather than depending on a separate hashed stylesheet request. The small increase in HTML size is intentional for this compact static site.
