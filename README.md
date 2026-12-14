@@ -4,7 +4,7 @@ A static-first Astro + TypeScript studio website, with Starlight for learning re
 
 ## Development
 
-Use Node 22.12+ (Node 24+ recommended) and npm.
+Use Node 24+ and npm.
 
 ```sh
 npm install
@@ -46,7 +46,7 @@ Set `SITE_URL` to the final origin when available so the marketing pages emit ca
 SITE_URL=https://your-confirmed-domain.example npm run build
 ```
 
-The domain above is a deployment example only, not a product link. No hosting provider or deployment credentials have been configured. Configure a static 404 fallback to `404.html` on your host.
+The domain above is a deployment example only, not a product link. GitHub Pages deployment is configured in `.github/workflows/deploy.yml` for `https://oblonggrape.github.io/oblonglabs/`. In repository Settings → Pages, select **GitHub Actions** as the source. Commit and push the workflow to `main` to deploy; subsequent pushes redeploy automatically. No deployment secrets are required. Configure a static 404 fallback to `404.html` on your host.
 
 ## Theme behavior
 
