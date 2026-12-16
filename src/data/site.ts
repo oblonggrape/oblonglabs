@@ -13,14 +13,14 @@ export const products: Product[] = [
   { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: 'https://oblonggrape.github.io/mapstate-home/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
   { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'A music-making app for chopping samples, recording ideas and building tracks.', color: 'flowers', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: 'https://oblonggrape.github.io/chopwell-home/', betaUrl: 'https://testflight.apple.com/join/YsnJR36f' },
   {
-    name: 'Glowflux',
+    name: 'fluxwell',
     category: 'Audio effects',
     description: 'A playful audio-effects rack for adding fuzz, tape textures and echo.',
     color: 'wildflowers',
     platform: 'macOS · Standalone, AU and VST3',
     status: 'In development',
-    url: '/glowflux/',
-    linkLabel: 'Explore Glowflux',
+    url: '/fluxwell/',
+    linkLabel: 'Explore fluxwell',
   },
   {
     name: 'MonochromePod', icon: monochromepodIcon,
