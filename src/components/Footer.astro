@@ -2,6 +2,6 @@
 import BuiltInUSA from './BuiltInUSA.astro';
 import ThemeSwitch from './ThemeSwitch.astro';
 import Brand from './Brand.astro';
-import { withBase } from '../data/site';
+import { site, withBase } from '../data/site';
 ---
-<footer class="site-footer shell"><div class="footer-main"><Brand /><p>Independent software.<br />Room to experiment.</p><a href={withBase('/contact/')}>Get in touch <span aria-hidden="true">↗</span></a></div><div class="footer-bottom"><span>© {new Date().getFullYear()} Oblong Labs</span><BuiltInUSA /><ThemeSwitch /><a href="#top">Back to top ↑</a></div></footer>
+<footer class="site-footer shell"><div class="footer-main"><Brand /><p>Independent software.<br />Room to experiment.</p><a href={site.contactEmail ? `mailto:${site.contactEmail}` : withBase('/contact/')}>Get in touch <span aria-hidden="true">↗</span></a></div><div class="footer-bottom"><span>© {new Date().getFullYear()} Oblong Labs</span><BuiltInUSA /><ThemeSwitch /><a href="#top">Back to top ↑</a></div></footer>

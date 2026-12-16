@@ -6,7 +6,7 @@ import aquastateIcon from '../../Assets/AppIcons/aquastate.png';
 import growstateIcon from '../../Assets/AppIcons/growstate.png';
 import macremoteIcon from '../../Assets/AppIcons/macremote.png';
 
-export const site = { name: 'Oblong Labs', contactEmail: '', githubUrl: '' };
+export const site = { name: 'Oblong Labs', contactEmail: 'contact@oblonggrape.com', githubUrl: '' };
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
 export interface Product { name: string; category: string; description: string; color: string; icon?: ImageMetadata; url?: string; linkLabel?: string; screenshot?: string; platform?: string; status?: string }
 export const products: Product[] = [
