@@ -1,0 +1,74 @@
+---
+import { Image } from 'astro:assets';
+import soil from '../../Assets/Screenshots/fluxwell-earthmode-soil.png';
+import water from '../../Assets/Screenshots/fluxwell-earthmode-water.png';
+import vegetation from '../../Assets/Screenshots/fluxwell-earthmode-vegetation.png';
+const slides = [
+  { image: soil, name: 'Soil', alt: 'fluxwell detail view with soil-brown effect modules, green Master controls and yellow accents' },
+  { image: water, name: 'Water', alt: 'fluxwell detail view with blue effect modules, green Master controls and purple accents' },
+  { image: vegetation, name: 'Vegetation', alt: 'fluxwell detail view with green effect modules, blue Master controls and red accents' },
+];
+---
+<figure class="fluxwell-gallery shell" data-fluxwell-gallery data-no-theme-switch aria-label="fluxwell Earth Mode screenshots">
+  <div class="gallery-stage">
+    {slides.map((slide, i) => <div class="screenshot-frame" data-frame hidden={i !== 0}>
+      <Image src={slide.image} alt={slide.alt} widths={[480, 800, 931]} sizes="(max-width: 680px) calc(100vw - 40px), (max-width: 1100px) calc(100vw - 64px), 1100px" format="png" loading={i === 0 ? 'eager' : 'lazy'} />
+    </div>)}
+  </div>
+  <figcaption class="gallery-caption">
+    <span class="gallery-label">Earth Mode</span>
+    <div class="gallery-controls" role="group" aria-label="Choose screenshot appearance">
+      {slides.map((slide, i) => <button type="button" data-slide={i} aria-pressed={i === 0} aria-label={`Show ${slide.name} appearance`}>{slide.name}</button>)}
+      <button type="button" class="gallery-play" data-gallery-play hidden aria-label="Pause screenshot slideshow">Pause</button>
+    </div>
+    <span class="sr-only" data-gallery-status role="status" aria-live="polite"></span>
+  </figcaption>
+</figure>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-fluxwell-gallery]').forEach(gallery => {
+    const frames = [...gallery.querySelectorAll<HTMLElement>('[data-frame]')];
+    const buttons = [...gallery.querySelectorAll<HTMLButtonElement>('[data-slide]')];
+    const play = gallery.querySelector<HTMLButtonElement>('[data-gallery-play]')!;
+    const status = gallery.querySelector<HTMLElement>('[data-gallery-status]')!;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let index = 0;
+    let playing = !motion.matches;
+    let visible = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function schedule() {
+      clearTimeout(timer);
+      if (playing && visible && !document.hidden) timer = setTimeout(() => { show((index + 1) % frames.length); schedule(); }, 6000);
+    }
+    function show(next: number, announce = false) {
+      index = next;
+      frames.forEach((frame, i) => { frame.hidden = i !== index; });
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+      if (announce) status.textContent = `${buttons[index]!.textContent} appearance, ${index + 1} of ${frames.length}.`;
+    }
+    function updatePlay() {
+      play.textContent = playing ? 'Pause' : 'Play';
+      play.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} screenshot slideshow`);
+    }
+    buttons.forEach((button, i) => button.addEventListener('click', () => { show(i, true); schedule(); }));
+    play.hidden = false;
+    play.addEventListener('click', () => { playing = !playing; updatePlay(); schedule(); });
+    motion.addEventListener('change', () => { if (motion.matches) { playing = false; updatePlay(); schedule(); } });
+    document.addEventListener('visibilitychange', schedule);
+    new IntersectionObserver(entries => { visible = entries[0]?.isIntersecting ?? false; schedule(); }, { threshold: 0.15 }).observe(gallery);
+    updatePlay();
+  });
+</script>
+<style>
+  .fluxwell-gallery {max-width:1100px;margin-block:40px 0;}
+  .gallery-stage {aspect-ratio:931 / 680;}
+  .screenshot-frame[hidden] {display:none;}
+  .screenshot-frame :global(img) {display:block;width:100%;height:auto;}
+  .gallery-caption {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 0;border-bottom:1px solid var(--rule);}
+  .gallery-label {font-size:10px;letter-spacing:.1em;text-transform:uppercase;}
+  .gallery-controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  button {font:500 12px/1.4 var(--font-body);min-height:44px;padding:9px 12px;border:1px solid var(--ink);border-radius:3px;background:var(--surface);color:var(--ink);cursor:pointer;}
+  button[aria-pressed='true'] {background:var(--ink);color:var(--surface);}
+  .gallery-play {border-color:transparent;text-decoration:underline;text-underline-offset:4px;}
+  .gallery-play[hidden] {display:none;}
+  @media(max-width:480px){.gallery-controls{gap:6px;}button{font-size:11px;padding:8px 10px;}}
+</style>
