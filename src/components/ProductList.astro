@@ -4,6 +4,30 @@ import { products, withBase, type Product } from '../data/site';
 interface Props { items?: Product[] }
 const { items = products } = Astro.props;
 ---
-<div class="product-list">{items.map((product, i) => <article class="product-row" style={`--product-accent:var(--${product.color})`}>
-  <span class="product-index">0{i + 1}</span><div class:list={["product-name", { "has-icon": product.icon }]}>{product.icon ? <Image class="product-icon" src={product.icon} alt="" width={56} height={56} densities={[1, 2]} format="png" loading="lazy" /> : <span class="product-dot" aria-hidden="true"></span>}<h3>{product.name}</h3><span class="product-category">{product.category}</span></div><div class="product-description"><p>{product.description}</p>{(product.platform || product.status) && <p>{[product.platform, product.status].filter(Boolean).join(' · ')}</p>}{product.screenshot && <img src={product.screenshot} alt={`${product.name} application interface`} loading="lazy" />}</div>{product.url && <a class="product-link" href={product.url.startsWith('/') ? withBase(product.url) : product.url}>{product.linkLabel ?? 'Visit website'} <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M4 12 12 4M4 4h8v8" /></svg></a>}
-</article>)}</div>
+<div class="product-list">
+  {items.map((product, i) => (
+    <article class="product-row" style={`--product-accent:var(--${product.color})`}>
+      <span class="product-index">0{i + 1}</span>
+      <div class:list={['product-name', { 'has-icon': product.icon }]}>
+        {product.icon ? <Image class="product-icon" src={product.icon} alt="" width={56} height={56} densities={[1, 2]} format="png" loading="lazy" /> : <span class="product-dot" aria-hidden="true"></span>}
+        <h3>{product.name}</h3>
+        <span class="product-category">{product.category}</span>
+      </div>
+      <div class="product-description">
+        <p>{product.description}</p>
+        {(product.platform || product.status) && <p>{[product.platform, product.status].filter(Boolean).join(' · ')}</p>}
+        {product.screenshot && <img src={product.screenshot} alt={`${product.name} application interface`} loading="lazy" />}
+      </div>
+      {(product.url || product.betaUrl) && (
+        <div class="product-actions" role="group" aria-label={`${product.name} links`}>
+          {product.url && (
+            <a class:list={['product-link', { 'product-link--website': !product.linkKind || product.linkKind === 'website' }]} href={product.url.startsWith('/') ? withBase(product.url) : product.url}>
+              {product.linkLabel ?? 'Visit website'}
+            </a>
+          )}
+          {product.betaUrl && <a class="product-link" href={product.betaUrl}>Try the TestFlight beta</a>}
+        </div>
+      )}
+    </article>
+  ))}
+</div>

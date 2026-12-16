@@ -8,10 +8,10 @@ import macremoteIcon from '../../Assets/AppIcons/macremote.png';
 
 export const site = { name: 'Oblong Labs', contactEmail: 'contact@oblonggrape.com', githubUrl: '' };
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
-export interface Product { name: string; category: string; description: string; color: string; icon?: ImageMetadata; url?: string; linkLabel?: string; screenshot?: string; platform?: string; status?: string }
+export interface Product { name: string; category: string; description: string; color: string; icon?: ImageMetadata; url?: string; linkLabel?: string; linkKind?: 'website' | 'testflight' | 'app-store'; betaUrl?: string; screenshot?: string; platform?: string; status?: string }
 export const products: Product[] = [
-  { name: 'MapState', icon: mapstateIcon, category: 'Spatial tools', description: 'Native geographic information systems and spatial data tools.', color: 'water', url: 'https://oblonggrape.github.io/mapstate-home/' },
-  { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'Native music creation, sampling and audio production software.', color: 'flowers', url: 'https://oblonggrape.github.io/chopwell-home/' },
+  { name: 'MapState', icon: mapstateIcon, category: 'Spatial tools', description: 'Native geographic information systems and spatial data tools.', color: 'water', url: 'https://oblonggrape.github.io/mapstate-home/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
+  { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'Native music creation, sampling and audio production software.', color: 'flowers', url: 'https://oblonggrape.github.io/chopwell-home/', betaUrl: 'https://testflight.apple.com/join/YsnJR36f' },
   {
     name: 'Glowflux',
     category: 'Audio effects',
@@ -30,6 +30,7 @@ export const products: Product[] = [
     platform: 'Mac, iPhone and iPad',
     status: 'Experimental · TestFlight beta',
     url: 'https://testflight.apple.com/join/mcZAY8MD',
+    linkKind: 'testflight',
     linkLabel: 'Try the TestFlight beta',
   },
   {
@@ -40,9 +41,10 @@ export const products: Product[] = [
     platform: 'iPhone, iPad and Mac',
     status: 'TestFlight beta',
     url: 'https://testflight.apple.com/join/Ha8veKPe',
+    linkKind: 'testflight',
     linkLabel: 'Try the TestFlight beta',
   },
-  { name: 'GrowState', icon: growstateIcon, category: 'Cultivation', description: 'Cultivation journaling and plant management software.', color: 'vegetation', url: 'https://apps.apple.com/us/app/growstate/id6825913906', linkLabel: 'View on the App Store' },
+  { name: 'GrowState', icon: growstateIcon, category: 'Cultivation', description: 'Cultivation journaling and plant management software.', color: 'vegetation', url: 'https://apps.apple.com/us/app/growstate/id6825913906', linkKind: 'app-store', linkLabel: 'View on the App Store' },
 ];
 
 export const labProjects: Product[] = [
