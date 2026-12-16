@@ -1,7 +1,8 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { products, withBase } from '../data/site';
-const fluxwell = products.find(product => product.name === 'fluxwell')!;
+import { Image } from 'astro:assets';
+import { withBase } from '../data/site';
+import fluxwellScreenshot from '../../Assets/Screenshots/fluxwell.png';
 const features = [
   { name: 'Movement', description: 'Fuzz, tone shaping, swirling phaser and tempo-syncable stereo tremolo.' },
   { name: 'Tape', description: 'Wow, flutter, saturation and weathered echoes.' },
@@ -17,7 +18,9 @@ const features = [
     <p class="fluxwell-description">Fuzz, swirling phaser, stereo tremolo, worn-tape textures and analog-style echoes in a playful vintage rack. Shape anything from subtle warmth to woozy repeats.</p>
     <div class="fluxwell-details"><span>Standalone · AU · VST3</span><span>In development</span></div>
   </section>
-  {fluxwell.screenshot && <figure class="shell fluxwell-screenshot"><img src={fluxwell.screenshot.startsWith('/') ? withBase(fluxwell.screenshot) : fluxwell.screenshot} alt="fluxwell audio-effects rack and illustrated loft interface" /></figure>}
+  <figure class="shell fluxwell-screenshot">
+    <Image src={fluxwellScreenshot} alt="fluxwell audio-effects rack with Movement, Tape, Echo and Space modules, signal routing and Master controls in the blue, green and yellow Earthmode appearance" format="png" loading="eager" />
+  </figure>
   <section class="shell fluxwell-features" aria-label="fluxwell features">
     {features.map((feature, i) => <article><span class="eyebrow">0{i + 1}</span><h2>{feature.name}</h2><p>{feature.description}</p></article>)}
   </section>
@@ -37,7 +40,7 @@ const features = [
   .fluxwell-features p {font-size:14px;line-height:1.8;margin-top:16px;}
   .fluxwell-outro {border-top:1px solid var(--rule);padding-top:40px;padding-bottom:80px;}
   .fluxwell-outro>p:not(.large-copy) {max-width:620px;margin-top:20px;font-size:15px;line-height:1.8;}
-  .fluxwell-screenshot {margin-block:40px 0;}
+  .fluxwell-screenshot {max-width:1100px;margin-block:40px 0;}
   .fluxwell-screenshot img {display:block;width:100%;height:auto;}
   @media(max-width:900px){.fluxwell-features{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:40px;}}
   @media(max-width:480px){.fluxwell-description{font-size:16px;}.fluxwell-details{font-size:9px;}.fluxwell-features{grid-template-columns:1fr;padding-block:40px;gap:32px;}.fluxwell-outro{padding-bottom:60px;}}
