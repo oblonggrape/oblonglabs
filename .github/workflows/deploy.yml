@@ -20,13 +20,39 @@ jobs:
     steps:
       - name: Check out website
         uses: actions/checkout@v7
-      - name: Build and upload Astro website
-        uses: withastro/action@v6
+      - name: Check out Chopwell
+        uses: actions/checkout@v7
+        with:
+          repository: oblonggrape/chopwell-home
+          ref: main
+          path: .product-sites/chopwell
+      - name: Check out MapState
+        uses: actions/checkout@v7
+        with:
+          repository: oblonggrape/mapstate-home
+          ref: main
+          path: .product-sites/mapstate
+      - name: Set up Node
+        uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Install main site dependencies
+        run: npm ci
+      - name: Install Chopwell dependencies
+        working-directory: .product-sites/chopwell
+        run: npm ci
+      - name: Install MapState dependencies
+        run: npx --yes --package=pnpm@11.25.0 pnpm --dir .product-sites/mapstate install --frozen-lockfile
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Build and check all sites
+        run: npm run build:all
         env:
           SITE_URL: https://oblonggrape.com
-          BASE_PATH: /
+      - name: Upload combined website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
 
   deploy:
     needs: build

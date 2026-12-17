@@ -10,8 +10,8 @@ export const site = { name: 'Oblong Labs', contactEmail: 'contact@oblonggrape.co
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
 export interface Product { name: string; category: string; description: string; color: string; icon?: ImageMetadata; url?: string; linkLabel?: string; linkKind?: 'website' | 'testflight' | 'app-store'; betaUrl?: string; screenshot?: string; platform?: string; status?: string }
 export const products: Product[] = [
-  { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: 'https://oblonggrape.github.io/mapstate-home/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
-  { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'A music-making app for chopping samples, recording ideas and building tracks.', color: 'flowers', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: 'https://oblonggrape.github.io/chopwell-home/', betaUrl: 'https://testflight.apple.com/join/YsnJR36f' },
+  { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/mapstate/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
+  { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'A music-making app for chopping samples, recording ideas and building tracks.', color: 'flowers', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/chopwell/', betaUrl: 'https://testflight.apple.com/join/YsnJR36f' },
   {
     name: 'fluxwell',
     category: 'Audio effects',

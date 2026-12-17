@@ -38,7 +38,7 @@ The training area introduces planned training in the AI-assisted development pro
 
 ## Deployment
 
-Deploy the generated `dist/` directory with any static host. Set the host's build command to `npm ci && npm run build` and output directory to `dist`. Use the lockfile committed with this project.
+Deploy the generated `dist/` directory with any static host. For the complete shared domain, use the combined build below and publish `dist/`. `npm ci && npm run build` builds only the main site. Use each project's committed lockfile when installing dependencies.
 
 `SITE_URL` defaults to `https://oblonggrape.com` so canonical and sharing URLs use the custom domain. The GitHub Pages workflow explicitly builds with that origin and `BASE_PATH=/`. For a subdirectory deployment, also set `BASE_PATH` (for example `/oblong/`) during the build; internal marketing navigation and Starlight use this base.
 
@@ -47,6 +47,42 @@ SITE_URL=https://oblonggrape.com BASE_PATH=/ npm run build
 ```
 
 GitHub Pages deployment is configured in `.github/workflows/deploy.yml` for `https://oblonggrape.com/`. `public/CNAME` preserves the custom hostname in the published artifact. Keep the base path at `/` for this domain; the former repository path `/oblonglabs/` breaks navigation and asset requests on the custom domain. In repository Settings → Pages, select **GitHub Actions** as the source. Commit and push the workflow to `main` to deploy; subsequent pushes redeploy automatically. No deployment secrets are required. Configure a static 404 fallback to `404.html` on your host.
+
+## Combined product sites
+
+The main Pages deployment builds the separate `oblonggrape/chopwell-home` and
+`oblonggrape/mapstate-home` repositories from `main`, then publishes their output
+at `https://oblonggrape.com/chopwell/` and `https://oblonggrape.com/mapstate/`.
+Each product keeps its own design, dependencies, assets, and documentation.
+The main site's product cards point to these permanent addresses.
+
+The workflow checks out the public product repositories under `.product-sites/`,
+installs their locked dependencies, and runs `npm run build:all`. That command
+builds the main site at `/`, builds the products with their respective base paths,
+checks MapState's documentation and search index, copies both builds into `dist/`,
+adds the product sitemaps to the main sitemap index, and checks product page links
+and assets against the combined output.
+A missing source, failed build, conflicting route, or broken link stops deployment.
+The existing standalone product deployments remain available.
+
+To build from the existing local checkouts after installing dependencies in each:
+
+```sh
+CHOPWELL_DIR=../chopwell-website MAPSTATE_DIR=../workstate-website/mapstate-home npm run build:all
+npm run preview
+```
+
+Preview `/`, `/products/`, `/chopwell/`, and `/mapstate/`. `npm run build` remains
+available for work on the main site alone; use `build:all` for a complete deployment.
+No product source is copied into this repository.
+
+After changing a product repository, push its changes to `main`, then run
+**Actions → Deploy website to GitHub Pages → Run workflow** in `oblonglabs` to
+refresh the shared domain. A push to the main `oblonglabs` branch also rebuilds
+all three sites. Product pushes alone still run their original standalone
+workflows; they do not refresh the combined deployment automatically.
+The cross-repository checkouts require public product repositories; private
+repositories need an appropriately scoped checkout token.
 
 ## Theme behavior
 
