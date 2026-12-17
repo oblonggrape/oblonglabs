@@ -2,40 +2,29 @@
 import SiteLayout from '../layouts/SiteLayout.astro';
 import LabProjects from '../components/LabProjects.astro';
 import ProductList from '../components/ProductList.astro';
+import { musicProducts, mappingProducts, otherProducts } from '../data/site';
 ---
-<SiteLayout title="Products">
-  <section class="shell page-intro products-intro" aria-labelledby="products-title">
-    <p class="eyebrow">The work</p>
-    <div class="products-intro-copy">
-      <h1 id="products-title">Small studio.<br />Big curiosity<span class="period">.</span></h1>
-      <p class="large-copy">Independent software for curious minds.</p>
-    </div>
-    <a class="text-link intro-explore" href="#products">Explore <span aria-hidden="true">↓</span></a>
+<SiteLayout title="Applications" description="Music software, mapping tools and other apps from Oblong Labs. Browse the full app catalog.">
+  <section class="shell page-intro apps-intro" aria-labelledby="products-title">
+    <p class="eyebrow">Oblong Labs / Software</p>
+    <h1 id="products-title">Applications<span class="period">.</span></h1>
+    <p class="large-copy">Software for making music, working with maps<br class="desktop-break" /> and the things in between.</p>
+    <nav class="app-categories" aria-label="App categories"><a href="#music">Music apps</a><a href="#maps">Map apps</a><a href="#other">Other apps</a><a href="#lab-projects-title">From the lab</a></nav>
   </section>
-  <section class="shell page-products" id="products" aria-label="Products"><ProductList /><LabProjects /></section>
+  <div class="shell page-products" id="products">
+    <section class="app-group" id="music" aria-labelledby="music-title"><h2 id="music-title">Music apps</h2><ProductList items={musicProducts} /></section>
+    <section class="app-group" id="maps" aria-labelledby="maps-title"><h2 id="maps-title">Map apps</h2><ProductList items={mappingProducts} /></section>
+    <section class="app-group" id="other" aria-labelledby="other-title"><h2 id="other-title">Other apps</h2><ProductList items={otherProducts} /></section>
+    <LabProjects />
+  </div>
 </SiteLayout>
-
 <style>
-  .page-intro.products-intro {
-    display:flex;
-    flex-direction:column;
-    min-height:calc(100vh - 109px);
-    min-height:calc(100svh - 109px);
-    padding-top:40px;
-    padding-bottom:28px;
-  }
-  .products-intro > .eyebrow {margin-bottom:0;}
-  .products-intro-copy {margin-block:auto;padding-block:48px;}
-  .products-intro-copy .large-copy {margin-top:28px;}
-  .intro-explore {align-self:flex-start;margin-top:0;}
-  @media(max-width:680px) {
-    .page-intro.products-intro {
-      min-height:calc(100vh - 115px);
-      min-height:calc(100svh - 115px);
-      padding-top:32px;
-      padding-bottom:24px;
-    }
-    .products-intro-copy {padding-block:30px;}
-    .products-intro-copy .large-copy {margin-top:24px;font-size:18px;line-height:1.5;}
-  }
+  .apps-intro {padding-bottom:48px;}
+  .apps-intro .large-copy {max-width:800px;}
+  .app-categories {display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:32px;font-size:13px;}
+  .app-categories a {min-height:44px;display:inline-flex;align-items:center;}
+  .app-categories a:hover {color:var(--accent);}
+  .app-group + .app-group {margin-top:64px;}
+  .app-group h2 {font-size:32px;margin-bottom:28px;}
+  @media(max-width:680px) {.app-group + .app-group{margin-top:48px;}.app-group h2{font-size:28px;}}
 </style>

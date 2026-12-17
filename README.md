@@ -24,7 +24,7 @@ npm run preview
 
 ## Structure
 
-- `src/pages/`: home, products, about, contact and 404.
+- `src/pages/`: studio homepage, app directory, Records, about, contact, training and 404.
 - `src/content/docs/learning/`: Starlight training content. The existing `/learning/` URL is retained for published links. Add materials and update the sidebar in `astro.config.mjs` as the offering develops.
 - `src/components/`: shared logo, wordmark, branding, navigation, footer and product list.
 - `src/data/site.ts`: products, optional URLs, screenshot paths, platforms, status, contact and GitHub link. Unset fields do not produce fake links.
@@ -34,7 +34,7 @@ npm run preview
 - `src/styles/global.css`: brand colors, typography, responsive layout and design tokens.
 - `Assets/`: original supplied references, preserved unchanged.
 
-The training area introduces planned training in the AI-assisted development process behind Oblong Labs apps and websites. Pricing, pilot participants, program duration and enrollment details remain unpublished. Branding mechanics are documented in the project files rather than in public pages. It clearly states that training is in development. There is no authentication, payment or LMS integration.
+Learning is the broader home for educational material. The existing student-access link continues to open the external training portal; its URL and environment configuration are unchanged. The site does not yet implement payments, gated recordings, or a marketplace for other sellers. Add material and purchase access only when the content and delivery flow are ready. Branding mechanics remain documented here rather than in public pages.
 
 ## Deployment
 
@@ -83,6 +83,39 @@ all three sites. Product pushes alone still run their original standalone
 workflows; they do not refresh the combined deployment automatically.
 The cross-repository checkouts require public product repositories; private
 repositories need an appropriately scoped checkout token.
+
+## Homepage hierarchy
+
+The homepage introduces Applications and Records as the two main areas of the
+studio. Music apps and map apps are categories within Applications. The full app list and lab projects live on
+`/products/`, grouped into music software, maps, and other apps. Shared groupings
+are defined in `src/data/site.ts`; the existing app and beta URLs are retained.
+Primary navigation is Applications, Records, About, and Contact. Learning remains at `/learning/`,
+linked from a compact homepage note and the secondary footer navigation.
+
+The shared footer copyright includes a small, decorative monochrome flag at text
+height. `OriginFlag.astro` uses the active Earth Mode ink and surface tokens.
+
+## Records
+
+`/records/` is the studio's music section and uses the shared site layout and
+Earth Mode tokens. Primary navigation links to it on every marketing page.
+No release entries or artwork are published until confirmed information is added.
+
+`src/data/releases.ts` defines the reusable `Release` structure and the catalog
+array. The first catalog number is **OBL001**; continue with OBL002, OBL003, etc.
+Each entry requires a unique catalog number, artist, title, and a listening-links
+array (which may be empty until real destinations are available). Optional fields
+are imported original artwork with alt text and a confirmed YYYY-MM-DD release date.
+Keep the array in the desired display order. Do not add sample entries to production.
+
+`src/components/ReleaseCatalog.astro` renders artwork, catalog numbers, artist and
+release titles, optional dates, and listening links in responsive rows. It omits
+the catalog list entirely while the array is empty; the editorial introduction
+remains a complete page without empty release cards or status messages.
+Artwork uses Astro's image pipeline and is never recolored by Earth Mode.
+Add entries to the data file, then run `npm run check` and the combined production
+build before publishing through the existing `oblonglabs` deployment.
 
 ## Theme behavior
 

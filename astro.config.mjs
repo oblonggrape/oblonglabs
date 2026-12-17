@@ -13,7 +13,7 @@ export default defineConfig({
     favicon: '/favicon.svg',
     customCss: ['./src/styles/docs.css'],
     components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro', Footer: './src/components/DocsFooter.astro' },
-    sidebar: [{ label: 'Training', items: [
+    sidebar: [{ label: 'Learning', items: [
       { label: 'Student access', link: '/learning/' },
     ] }],
     pagefind: false,

@@ -1,14 +1,92 @@
 ---
-import ComingSoon from '../components/ComingSoon.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Logo from '../components/Logo.astro';
-import LabProjects from '../components/LabProjects.astro';
-import ProductList from '../components/ProductList.astro';
 import { withBase } from '../data/site';
 ---
-<SiteLayout title="Building useful software">
-<section class="hero shell" aria-labelledby="intro-title"><div class="section-meta"><span>Independent software studio</span></div><div class="hero-grid"><div><h1 id="intro-title">Building<br />useful<br /><span class="last-word">software<span class="period">.</span></span></h1><p class="hero-description">Practical tools. Thoughtful interfaces.<br />A little headroom for experimentation.</p><a class="text-link" href="#products">Explore the work <span aria-hidden="true">↓</span></a></div><div class="hero-mark"><button class="logo-control" type="button" data-change-logo aria-label="Change website colors"><Logo watch /></button></div></div><div class="hero-bottom"><span>Apps. Websites. Useful tools.</span><span class="mini-palette" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div></section>
-<section class="work-section shell" id="products"><div class="section-heading"><div><p class="eyebrow">01 / The work</p><h2>Small studio.<br />Big curiosity.</h2></div><p>Independent software for creating, exploring<br class="desktop-break" /> and discovering new possibilities.</p></div><ProductList /><LabProjects /></section>
-<section class="studio-section"><div class="shell studio-grid"><div><p class="eyebrow">02 / The studio</p><h2>Made with<br />intention.</h2></div><div><p class="large-copy">Oblong Labs is an independent software development and product design studio.</p><p>We build practical tools with thoughtful interfaces, helping people work with ideas, make things and explore what’s possible.</p><a class="text-link" href={withBase('/about/')}>A little about the studio <span aria-hidden="true">↗</span></a></div></div></section>
-<section class="learning-section shell"><div><div class="training-label"><p class="eyebrow">03 / Training</p><ComingSoon /></div><h2>Design. Build.<br />Orchestrate with AI.</h2></div><div><p class="large-copy">From an empty folder<br />to deployment.</p><p>Learn to lead a team of AI agents from idea to working software. Shape the design, divide the work, coordinate agents and review what they build. Based on the process behind Oblong Labs apps and websites. Coming soon.</p><a class="text-link" href={withBase('/learning/')}>Student access <span aria-hidden="true">↗</span></a></div><span class="learning-asterisk" aria-hidden="true">✳</span></section>
+<SiteLayout title="A vessel for creativity" description="Oblong Labs is an independent creative studio exploring software, sound and the ideas in between.">
+  <section class="hero shell" aria-labelledby="intro-title">
+    <div class="section-meta"><span>Independent creative studio</span></div>
+    <div class="hero-grid">
+      <div>
+        <h1 id="intro-title">A vessel<br />for creativity<span class="period">.</span></h1>
+        <p class="hero-description">Exploring ideas through software, sound<br class="desktop-break" /> and independent music.</p>
+        <a class="text-link" href="#products">Explore the studio <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="hero-mark"><button class="logo-control" type="button" data-change-logo aria-label="Change website colors"><Logo watch /></button></div>
+    </div>
+    <div class="hero-bottom"><span>Software. Instruments. Independent music.</span><span class="mini-palette" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+  </section>
+
+  <section class="studio-work shell" id="products" aria-labelledby="work-title">
+    <div class="work-heading"><h2 id="work-title">The work</h2></div>
+    <article class="work-area" aria-labelledby="applications-title">
+      <p class="eyebrow work-number">01 / Software</p>
+      <h3 id="applications-title"><a href={withBase('/products/')}><Logo watch /><span class="work-title-text">Applications <span class="work-arrow" aria-hidden="true">↗</span></span></a></h3>
+      <div class="work-copy">
+        <p>Independent software for making music, working with maps and the things in between.</p>
+        <ul class="work-links" aria-label="Application categories"><li><a href={withBase('/products/#music')}>Music apps <span aria-hidden="true">↗</span></a></li><li><a href={withBase('/products/#maps')}>Map apps <span aria-hidden="true">↗</span></a></li></ul>
+      </div>
+    </article>
+    <article class="work-area" aria-labelledby="records-title">
+      <p class="eyebrow work-number">02 / Releases</p>
+      <h3 id="records-title"><a href={withBase('/records/')}><Logo watch /><span class="work-title-text">Records <span class="work-arrow" aria-hidden="true">↗</span></span></a></h3>
+      <div class="work-copy">
+        <p>Independent music. Selected and released by Oblong Labs.</p>
+        <p class="work-detail">Instrumental music, underground hip-hop and experimental sounds.</p>
+        <a class="text-link" href={withBase('/records/')}>Explore Records <span aria-hidden="true">↗</span></a>
+      </div>
+    </article>
+  </section>
+
+  <section class="studio-note shell" aria-labelledby="studio-title">
+    <h2 id="studio-title">One independent studio.</h2>
+    <div><p>Software, musical instruments and independent music releases. Different ways of making things, with room to experiment.</p><a class="text-link" href={withBase('/about/')}>About Oblong Labs <span aria-hidden="true">↗</span></a></div>
+  </section>
+  <aside class="training-note shell" aria-label="Learning">
+    <span class="eyebrow">Learning</span>
+    <p>Design, build, create.</p>
+    <a href={withBase('/learning/')}>Student access <span aria-hidden="true">↗</span></a>
+  </aside>
 </SiteLayout>
+<style>
+  .hero h1 {font-size:clamp(54px,6.3vw,96px);}
+  .section-meta > span {max-width:none;text-align:left;}
+  .studio-work {padding-top:80px;padding-bottom:72px;}
+  .work-heading {display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding-bottom:28px;}
+  .work-heading h2 {font-size:28px;font-weight:600;letter-spacing:-.04em;}
+  .work-area {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 8%;padding-block:40px;border-top:1px solid var(--rule);}
+  .work-area:last-child {border-bottom:1px solid var(--rule);}
+  .work-number {grid-column:1 / -1;margin:0;}
+  .work-area h3 {font-size:clamp(32px,3.4vw,48px);font-weight:600;line-height:1.08;letter-spacing:-.055em;}
+  .work-area h3 a {display:inline-flex;align-items:center;gap:16px;text-decoration:none;min-height:64px;}
+  .work-area h3 :global(.logo-symbol) {width:64px;}
+  .work-title-text {min-width:0;}
+  .work-arrow {font-size:.6em;color:var(--accent);white-space:nowrap;}
+  .work-copy {max-width:460px;padding-top:10px;font-size:16px;line-height:1.8;}
+  .work-detail {margin-top:16px;font-size:13px;}
+  .work-links {display:flex;flex-wrap:wrap;gap:12px 32px;list-style:none;margin:24px 0 0;padding:0;}
+  .work-links a {display:inline-flex;align-items:center;gap:24px;min-height:44px;font-size:14px;}
+  .work-area a:hover {color:var(--accent);}
+  .work-copy .text-link {min-height:44px;margin-top:20px;}
+  .studio-note {display:grid;grid-template-columns:1fr 1fr;gap:8%;padding-bottom:64px;}
+  .studio-note h2 {font-size:clamp(28px,3vw,42px);}
+  .studio-note p {max-width:460px;font-size:14px;line-height:1.8;}
+  .training-note {display:flex;align-items:baseline;gap:24px;border-top:1px solid var(--rule);padding-block:25px;margin-bottom:48px;}
+  .training-note .eyebrow {margin:0;}
+  .training-note p {font-size:13px;}
+  .training-note a {margin-left:auto;font-size:12px;white-space:nowrap;}
+  @media(max-width:680px) {
+    .hero h1 {font-size:clamp(40px,11vw,74px);}
+    .studio-work {padding-top:48px;padding-bottom:48px;}
+    .work-area {grid-template-columns:minmax(0,1fr);gap:20px;padding-block:32px;}
+    .work-area h3 {font-size:clamp(28px,7vw,36px);}
+    .work-area h3 a {gap:12px;min-height:48px;}
+    .work-area h3 :global(.logo-symbol) {width:48px;}
+    .work-copy {padding:0;font-size:14px;}
+    .work-links {margin-top:16px;}
+    .studio-note {grid-template-columns:minmax(0,1fr);gap:24px;padding-bottom:40px;}
+    .training-note {flex-wrap:wrap;gap:12px 20px;margin-bottom:32px;}
+    .training-note p {flex-basis:100%;order:1;}
+    .hero-bottom {flex-wrap:wrap;}
+  }
+</style>

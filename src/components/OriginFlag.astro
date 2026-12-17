@@ -12,16 +12,12 @@ const points = Array.from({ length: 10 }, (_, i) => {
   return `${(Math.cos(angle) * radius).toFixed(2)},${(Math.sin(angle) * radius).toFixed(2)}`;
 }).join(' ');
 ---
-<span class="built-in-usa">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 100" width="29" height="16" aria-hidden="true" focusable="false">
+<svg class="origin-flag" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 100" width="19" height="10" aria-hidden="true" focusable="false">
     <rect width="190" height="100" fill="var(--surface)" />
-    {Array.from({ length: 7 }, (_, i) => <rect y={i * stripeHeight * 2} width="190" height={stripeHeight} fill="var(--accent)" />)}
-    <rect width="76" height={stripeHeight * 7} fill="var(--accent)" />
+    {Array.from({ length: 7 }, (_, i) => <rect y={i * stripeHeight * 2} width="190" height={stripeHeight} fill="var(--ink)" />)}
+    <rect width="76" height={stripeHeight * 7} fill="var(--ink)" />
     {stars.map(star => <polygon points={points} transform={`translate(${star.x} ${star.y})`} fill="var(--surface)" />)}
-  </svg>
-  <span>Built in the USA</span>
-</span>
+</svg>
 <style>
-  .built-in-usa {display:inline-flex;align-items:center;gap:9px;white-space:nowrap;}
-  .built-in-usa svg {display:block;flex-shrink:0;}
+  .origin-flag {display:block;width:1.9em;height:1em;flex-shrink:0;}
 </style>

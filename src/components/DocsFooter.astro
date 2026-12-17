@@ -1,9 +1,9 @@
 ---
 import Footer from '@astrojs/starlight/components/Footer.astro';
-import BuiltInUSA from './BuiltInUSA.astro';
+import OriginFlag from './OriginFlag.astro';
 ---
 <Footer><slot /></Footer>
-<div class="docs-origin"><BuiltInUSA /></div>
+<div class="docs-origin"><span class="copyright">© {new Date().getFullYear()} Oblong Labs <OriginFlag /></span></div>
 <style>
   .docs-origin {margin-top:32px;padding-top:20px;border-top:1px solid var(--divider);font-size:10px;letter-spacing:.04em;text-transform:uppercase;}
 </style>

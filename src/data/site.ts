@@ -65,3 +65,8 @@ export const labProjects: Product[] = [
     status: 'Development prototype',
   },
 ];
+
+// Shared groupings for the app directory and links from the studio homepage.
+export const musicProducts = products.filter(product => ['Music & audio', 'Audio effects', 'Music discovery'].includes(product.category));
+export const mappingProducts = products.filter(product => product.category === 'Maps & fieldwork');
+export const otherProducts = products.filter(product => !musicProducts.includes(product) && !mappingProducts.includes(product));

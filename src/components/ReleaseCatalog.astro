@@ -1,0 +1,60 @@
+---
+import { Image } from 'astro:assets';
+import type { Release } from '../data/releases';
+interface Props { releases: readonly Release[] }
+const { releases } = Astro.props;
+const releaseDate = (date: string) => new Intl.DateTimeFormat('en', {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+}).format(new Date(`${date}T00:00:00Z`));
+---
+{releases.length > 0 && (
+  <section class="catalog shell" aria-labelledby="catalog-title">
+    <div class="catalog-heading">
+      <h2 id="catalog-title">Catalog</h2>
+      <p class="eyebrow">Oblong Labs / Records</p>
+    </div>
+    <ol class="release-list">
+      {releases.map(release => (
+        <li class:list={['release', { 'has-artwork': release.artwork }]} id={release.catalogNumber.toLowerCase()}>
+          <p class="catalog-number">{release.catalogNumber}</p>
+          {release.artwork && <Image class="release-artwork" src={release.artwork.src} alt={release.artwork.alt} widths={[320, 640, 960]} sizes="(max-width: 680px) calc(100vw - 40px), (max-width: 1000px) 35vw, 400px" loading="lazy" />}
+          <div class="release-copy">
+            <p class="release-artist">{release.artist}</p>
+            <h3>{release.title}</h3>
+            {release.releaseDate && <time datetime={release.releaseDate}>{releaseDate(release.releaseDate)}</time>}
+            {release.listeningLinks.length > 0 && <ul class="listening-links" aria-label={`Listen to ${release.title} by ${release.artist}`}>
+              {release.listeningLinks.map(link => <li><a href={link.url}>{link.label} <span aria-hidden="true">↗</span></a></li>)}
+            </ul>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+)}
+<style>
+  .catalog {padding-bottom:100px;}
+  .catalog-heading {display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding-bottom:32px;}
+  .catalog-heading h2 {font-size:32px;}
+  .catalog-heading .eyebrow {margin:0;}
+  .release-list,.listening-links {list-style:none;padding:0;margin:0;}
+  .release {display:grid;grid-template-columns:100px minmax(0,1fr);gap:32px;padding-block:40px;border-top:1px solid var(--rule);}
+  .release.has-artwork {grid-template-columns:100px minmax(0,400px) minmax(0,1fr);}
+  .release:last-child {border-bottom:1px solid var(--rule);}
+  .catalog-number {font-size:11px;letter-spacing:.08em;padding-top:5px;}
+  .release-artwork {display:block;width:100%;height:auto;}
+  .release-copy {min-width:0;}
+  .release-artist {font-size:15px;line-height:1.5;margin-bottom:12px;}
+  h3 {font-size:clamp(28px,3vw,44px);font-weight:500;line-height:1.12;letter-spacing:-.05em;overflow-wrap:anywhere;}
+  time {display:block;margin-top:20px;font-size:12px;}
+  .listening-links {display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:28px;}
+  .listening-links a {display:inline-flex;align-items:center;gap:18px;min-height:44px;font-size:13px;}
+  .listening-links a:hover {color:var(--accent);}
+  @media(max-width:1000px) {.release.has-artwork{grid-template-columns:75px minmax(0,1fr) minmax(0,1fr);gap:24px;}}
+  @media(max-width:680px) {
+    .catalog {padding-bottom:60px;}
+    .catalog-heading {align-items:start;flex-direction:column;gap:12px;}
+    .release,.release.has-artwork {grid-template-columns:minmax(0,1fr);gap:24px;padding-block:28px;}
+    .catalog-number {padding:0;}
+    .release-artwork {max-width:480px;}
+  }
+</style>
