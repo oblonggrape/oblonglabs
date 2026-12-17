@@ -14,7 +14,7 @@ export default defineConfig({
     customCss: ['./src/styles/docs.css'],
     components: { SiteTitle: './src/components/DocsBrand.astro', ThemeSelect: './src/components/ThemeSwitch.astro', Head: './src/components/DocsHead.astro', Footer: './src/components/DocsFooter.astro' },
     sidebar: [{ label: 'Training', items: [
-      { label: 'Overview', slug: 'learning' },
+      { label: 'Student access', link: '/learning/' },
     ] }],
     pagefind: false,
     editLink: undefined,

@@ -1,0 +1,32 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { site } from '../data/site';
+const loginUrl = import.meta.env.PUBLIC_TRAINING_LOGIN_URL;
+---
+<SiteLayout title="Training" description="Student access to Oblong Labs training. Design, build and orchestrate with AI.">
+  <section class="shell page-intro training-access" aria-labelledby="training-title">
+    <p class="eyebrow">Oblong Labs / Training</p>
+    <h1 id="training-title">A place<br />to build<span class="period">.</span></h1>
+    <p class="large-copy">Design, build and orchestrate with AI.</p>
+    <div class="access-panel" data-no-theme-switch>
+      <h2>Student access</h2>
+      <p>Training is invite-only.</p>
+      {loginUrl ? <a class="sign-in" href={loginUrl}>Sign in <span aria-hidden="true">↗</span></a> : <>
+        <button class="sign-in" type="button" disabled aria-describedby="login-status">Sign in</button>
+        <p id="login-status" class="access-status">Student sign-in is coming soon.</p>
+      </>}
+      <a class="text-link" href={`mailto:${site.contactEmail}?subject=Oblong%20Labs%20training%20access`}>Request access <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+</SiteLayout>
+<style>
+  .training-access {padding-bottom:80px;}
+  .training-access>.large-copy {margin-top:28px;max-width:600px;}
+  .access-panel {max-width:560px;margin-top:48px;padding-top:28px;border-top:1px solid var(--rule);}
+  .access-panel h2 {font-size:24px;letter-spacing:-.04em;}
+  .access-panel p {margin-top:12px;line-height:1.7;}
+  .sign-in {display:inline-flex;align-items:center;justify-content:space-between;gap:40px;min-height:48px;margin-top:24px;padding:12px 24px;border:1px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--surface);font:inherit;font-weight:600;text-decoration:none;}
+  .sign-in:disabled {background:var(--surface);color:var(--ink);border-style:dashed;cursor:not-allowed;}
+  .access-status {font-size:13px;}
+  .access-panel .text-link {margin-top:24px;}
+</style>
