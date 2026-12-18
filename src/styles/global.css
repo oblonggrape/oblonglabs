@@ -72,6 +72,6 @@ html[data-theme-ready] body,html[data-theme-ready] body :where(*) {transition:ba
 
 .product-name.has-icon {grid-template-columns:56px minmax(0,1fr);}
 .product-name.has-icon h3 {overflow-wrap:anywhere;}
-.product-icon {display:block;width:56px;height:56px;object-fit:contain;grid-row:span 2;filter:drop-shadow(0 2px 3px rgb(0 0 0 / .14));}
+.product-icon {display:block;width:56px;height:56px;border-radius:21.875%;object-fit:contain;grid-row:span 2;filter:drop-shadow(0 2px 3px rgb(0 0 0 / .14));}
 .product-name.has-icon .product-category {align-self:start;}
 @media(max-width:680px){.product-name.has-icon h3{font-size:clamp(21px,6vw,27px);}}

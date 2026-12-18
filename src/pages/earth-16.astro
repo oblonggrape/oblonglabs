@@ -1,0 +1,18 @@
+---
+import SynthSite from '../components/SynthSite.astro';
+import icon from '../../Assets/AppIcons/earth-16.png';
+const features = [
+  { title: 'Two oscillators. One voice.', text: 'Blend saw and pulse waves from two oscillators, then add a square-wave sub oscillator an octave below oscillator 1 for extra weight.' },
+  { title: 'Find the edge.', text: 'Shape the harmonics with a resonant ladder filter. A separate high-pass control helps clear out the low end.' },
+  { title: 'Give notes a shape.', text: 'Independent amplifier and filter envelopes take a sound from a short pluck to a slow, opening pad.' },
+  { title: 'Let it move.', text: 'LFO modulation adds movement. Delay its entrance into a note, or use the filter envelope to animate pulse width.' },
+  { title: 'Play in layers.', text: '16-voice polyphony leaves space for chords and overlapping releases, from compact keys to sustained textures.' },
+  { title: 'A place to begin.', text: 'Explore factory sounds, adjust their character and save your own patches. Keep experimenting from a sound you already like.' },
+];
+const steps = [
+  { title: 'Choose your source', text: 'Start with an oscillator blend or a factory patch. Add the sub oscillator when the sound needs a little more foundation.' },
+  { title: 'Sculpt the tone', text: 'Listen as you adjust cutoff and resonance. Shape the attack and release to fit the part you want to play.' },
+  { title: 'Bring it to life', text: 'Introduce modulation gradually. Try delayed LFO movement or envelope-driven pulse width, then save your variation.' },
+];
+---
+<SynthSite name="EARTH-16" family="Polyphonic subtractive synthesizer" headline="Plant a note. Let it grow." description="A 16-voice synthesizer built around two oscillators, a resonant ladder filter and expressive modulation. Shape basses, keys, leads and slowly unfolding pads." icon={icon} stats={[{value:'16',label:'Voices'},{value:'2 + sub',label:'Oscillators'},{value:'Subtractive',label:'Synthesis'}]} features={features} steps={steps} sibling={{name:'OMAHA CW7',url:'/omaha-cw7/',text:'Explore a different palette with six-operator FM, 32 algorithms and DX7/TX7 sound import.'}} />

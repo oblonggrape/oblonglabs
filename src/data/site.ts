@@ -5,11 +5,15 @@ import monochromepodIcon from '../../Assets/AppIcons/monochromepod.png';
 import aquastateIcon from '../../Assets/AppIcons/aquastate.png';
 import growstateIcon from '../../Assets/AppIcons/growstate.png';
 import macremoteIcon from '../../Assets/AppIcons/macremote.png';
+import earthIcon from '../../Assets/AppIcons/earth-16.png';
+import omahaIcon from '../../Assets/AppIcons/omaha-cw7.png';
 
 export const site = { name: 'Oblong Labs', contactEmail: 'contact@oblonggrape.com', githubUrl: '' };
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
 export interface Product { name: string; category: string; description: string; color: string; icon?: ImageMetadata; url?: string; linkLabel?: string; linkKind?: 'website' | 'testflight' | 'app-store'; betaUrl?: string; screenshot?: string; platform?: string; status?: string }
 export const products: Product[] = [
+  { name: 'EARTH-16', icon: earthIcon, category: 'Music & audio', description: 'A 16-voice subtractive synthesizer. Two oscillators, a resonant ladder filter and evolving modulation.', color: 'vegetation', status: 'In development', url: '/earth-16/', linkLabel: 'Explore EARTH-16' },
+  { name: 'OMAHA CW7', icon: omahaIcon, category: 'Music & audio', description: 'Six-operator FM synthesis with eight voices, 32 algorithms and DX7/TX7 sound import.', color: 'soil', status: 'In development', url: '/omaha-cw7/', linkLabel: 'Explore OMAHA CW7' },
   { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/mapstate/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
   { name: 'chopwell', icon: chopwellIcon, category: 'Music & audio', description: 'A music-making app for chopping samples, recording ideas and building tracks.', color: 'flowers', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/chopwell/', betaUrl: 'https://testflight.apple.com/join/YsnJR36f' },
   {
