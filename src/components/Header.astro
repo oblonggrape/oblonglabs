@@ -1,7 +1,7 @@
 ---
 import Brand from './Brand.astro';
 import { withBase } from '../data/site';
-const links = [['Applications', '/products/'], ['Records', '/records/'], ['About', '/about/'], ['Contact', '/contact/']];
+const links = [['Audio', '/audio/'], ['Labs', '/labs/'], ['Records', '/records/'], ['About', '/about/'], ['Contact', '/contact/']];
 const path = Astro.url.pathname;
 const isCurrent = (href: string) => !href.includes('#') && path === withBase(href);
 ---

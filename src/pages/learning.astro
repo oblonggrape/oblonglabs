@@ -3,9 +3,9 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import { site } from '../data/site';
 const loginUrl = import.meta.env.PUBLIC_TRAINING_LOGIN_URL || 'https://oblonglabs-training.netlify.app/login';
 ---
-<SiteLayout title="Learning" description="Student access to Oblong Labs learning. Design, build, create.">
+<SiteLayout title="Learning" description="Student access to Oblong Grape learning. Design, build, create.">
   <section class="shell page-intro training-access" aria-labelledby="training-title">
-    <p class="eyebrow">Oblong Labs / Learning</p>
+    <p class="eyebrow">Oblong Grape / Learning</p>
     <h1 id="training-title">A place<br />to learn<span class="period">.</span></h1>
     <p class="large-copy">Design, build, create.</p>
     <div class="access-panel" data-no-theme-switch>
@@ -13,7 +13,7 @@ const loginUrl = import.meta.env.PUBLIC_TRAINING_LOGIN_URL || 'https://oblonglab
       <p>Learning access is invite-only.</p>
       <div class="access-actions">
         <a class="sign-in" href={loginUrl}>Sign in <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M7 17 17 7M7 7h10v10" /></svg></a>
-        <a class="text-link" href={`mailto:${site.contactEmail}?subject=Oblong%20Labs%20learning%20access`}>Request access <span aria-hidden="true">↗</span></a>
+        <a class="text-link" href={`mailto:${site.contactEmail}?subject=Oblong%20Grape%20learning%20access`}>Request access <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </section>

@@ -4,8 +4,8 @@ Paste the entire HTML file into Authentication → Emails → the appropriate te
 
 | Template | File | Subject |
 | --- | --- | --- |
-| Invite user | invite.html | Your Oblong Labs invitation |
-| Magic link or OTP | magic-link.html | Your Oblong Labs sign-in link |
+| Invite user | invite.html | Your Oblong Grape invitation |
+| Magic link or OTP | magic-link.html | Your Oblong Grape sign-in link |
 
 The callback parameters match the customer portal. Preserve the Supabase template variables and type values. Invite redirects must use https://oblonglabs-training.netlify.app/auth/callback.
 

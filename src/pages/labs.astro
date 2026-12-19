@@ -1,0 +1,20 @@
+---
+import ApplicationDivision from '../components/ApplicationDivision.astro';
+import LabProjects from '../components/LabProjects.astro';
+import { labsProducts, withBase } from '../data/site';
+---
+<ApplicationDivision name="Labs" formalName="Oblong Labs" lead="Experiments. Technical tools. Room to explore." description="GIS, mapping, data management and experimental applications from Oblong Grape." products={labsProducts}>
+  <div class="shell experiments"><LabProjects /></div>
+  <section class="shell consulting" aria-labelledby="consulting-title">
+    <p class="eyebrow">Oblong Labs / GIS</p>
+    <h2 id="consulting-title">GIS consulting<br />and training.</h2>
+    <p>Mapping, data management and the tools behind the work.</p>
+    <a class="text-link" href={withBase('/contact/')}>Get in touch <span aria-hidden="true">↗</span></a>
+  </section>
+</ApplicationDivision>
+<style>
+  .experiments {padding-bottom:64px;}
+  .consulting {border-top:1px solid var(--rule);padding-top:40px;padding-bottom:48px;}
+  .consulting h2 {font-size:clamp(32px,4vw,48px);}
+  .consulting>p:not(.eyebrow) {margin-top:24px;font-size:15px;}
+</style>

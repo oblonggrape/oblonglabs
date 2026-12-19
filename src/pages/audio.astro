@@ -1,0 +1,21 @@
+---
+import ApplicationDivision from '../components/ApplicationDivision.astro';
+import ProductList from '../components/ProductList.astro';
+import { audioApps, instrumentProducts, audioEffects } from '../data/site';
+---
+<ApplicationDivision name="Audio" formalName="Oblong Grape Audio" lead="Tools for making music." description="Music production software and instruments. Chop samples, build tracks, shape a sound and make it your own." products={audioApps} productsTitle="Workstation">
+  <section class="shell instrument-family" id="instruments" aria-labelledby="instruments-title">
+    <p class="eyebrow">Oblong Grape Audio / Instruments</p>
+    <h2 id="instruments-title">Instruments</h2>
+    <ProductList items={instrumentProducts} />
+  </section>
+  <section class="shell effects-family" id="effects" aria-labelledby="effects-title">
+    <p class="eyebrow">Oblong Grape Audio / Effects</p>
+    <h2 id="effects-title">Audio effects.</h2>
+    <ProductList items={audioEffects} />
+  </section>
+</ApplicationDivision>
+<style>
+  .instrument-family,.effects-family {margin-top:32px;padding-block:24px;}
+  .instrument-family h2,.effects-family h2 {font-size:clamp(30px,4vw,44px);margin-bottom:28px;}
+</style>

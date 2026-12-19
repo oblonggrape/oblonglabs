@@ -14,7 +14,7 @@ await Promise.all([
 const preview = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
 <rect width="1200" height="630" fill="#FFFFFF"/>
 ${mark.replace('<svg ', '<svg x="58" y="145" width="300" height="300" ')}
-<text x="390" y="303" font-family="Arial, Helvetica, sans-serif" font-size="84" font-weight="600" letter-spacing="-4" fill="#000000">oblong labs</text>
-<text x="395" y="375" font-family="Arial, Helvetica, sans-serif" font-size="32" fill="#000000">Building useful software.</text>
+<text x="390" y="303" font-family="Arial, Helvetica, sans-serif" font-size="84" font-weight="600" letter-spacing="-4" fill="#000000">oblong grape</text>
+<text x="395" y="375" font-family="Arial, Helvetica, sans-serif" font-size="32" fill="#000000">A vessel for creativity.</text>
 </svg>`;
 await sharp(Buffer.from(preview)).png().toFile(output('oblong-preview.png'));

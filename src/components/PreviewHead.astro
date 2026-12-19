@@ -7,7 +7,7 @@ const absolute = (path: string) => new URL(withBase(path), Astro.site ?? Astro.u
 <link rel="icon" type="image/png" sizes="32x32" href={withBase('/favicon.png')} />
 <link rel="apple-touch-icon" sizes="180x180" href={withBase('/apple-touch-icon.png')} />
 <link rel="icon" type="image/png" sizes="512x512" href={withBase('/oblong-icon.png')} />
-{pageMetadata && <meta property="og:site_name" content="Oblong Labs" />}
+{pageMetadata && <meta property="og:site_name" content="Oblong Grape" />}
 {title && <meta property="og:title" content={title} />}
 {description && <meta property="og:description" content={description} />}
 {pageMetadata && <meta property="og:type" content="website" />}
@@ -16,7 +16,7 @@ const absolute = (path: string) => new URL(withBase(path), Astro.site ?? Astro.u
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Oblong Labs — Building useful software." />
+<meta property="og:image:alt" content="Oblong Grape — A vessel for creativity." />
 {pageMetadata && <meta name="twitter:card" content="summary_large_image" />}
 <meta name="twitter:image" content={absolute('/oblong-preview.png')} />
-<meta name="twitter:image:alt" content="Oblong Labs — Building useful software." />
+<meta name="twitter:image:alt" content="Oblong Grape — A vessel for creativity." />

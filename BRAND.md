@@ -1,4 +1,4 @@
-# Oblong Labs brand identity
+# Oblong Grape brand identity
 
 This file is the authoritative brand reference for future work on this website.
 
@@ -8,7 +8,7 @@ The canonical mark is `src/brand/mark.svg`. Use `Logo.astro` for every site inst
 
 The mark has exactly two identical solid oblongs: 63 × 29, radius 14.5, in a 108 × 108 viewBox. The upper is at (15, 31), rotated −25° about (46, 45); the lower is at (30, 56), rotated −25° about (61, 70). Never change relative positioning, angle, proportions, rounding, opacity or add effects. Scale the complete mark uniformly.
 
-The visual wordmark is always **oblong labs**, lowercase. It uses `Wordmark.astro`. Font family, semibold weight and tightened spacing are centralized in `src/styles/global.css`. Arial is the provisional system sans serif; the final typeface is pending approval. After approval, replace the wordmark with a canonical outlined SVG. Wordmarks are pure black on white (or pure white on black for future variants).
+The visual wordmark is always **oblong grape**, lowercase. It uses `Wordmark.astro`. Font family, semibold weight and tightened spacing are centralized in `src/styles/global.css`. Arial is the provisional system sans serif; the final typeface is pending approval. After approval, replace the wordmark with a canonical outlined SVG. Wordmarks are pure black on white (or pure white on black for future variants).
 
 ## Earth Mode
 
@@ -42,3 +42,12 @@ Restrained editorial layout, generous whitespace, simple rules, considered typog
 - Official contact email, optional GitHub profile and production domain.
 
 Do not invent contact details, links, business history, employees, testimonials or metrics.
+
+## Company and divisions
+
+Oblong Grape is the parent creative company and shared site wordmark. Labs is the
+short public name of Oblong Labs: experimental and technical applications, including discovery software,
+including GIS, mapping, data management, consulting and training. Oblong Grape Audio
+is the music software and instruments family. Oblong Grape Records is the releases
+family. Keep the shared logo and Earth Mode system across all three. Primary links
+are Audio, Labs, Records, About and Contact; Applications remains the full directory.

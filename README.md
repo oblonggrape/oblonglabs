@@ -1,4 +1,4 @@
-# Oblong Labs
+# Oblong Grape
 
 A static-first Astro + TypeScript studio website, with Starlight for the planned training offering. Read [BRAND.md](./BRAND.md) before changing the identity.
 
@@ -84,17 +84,27 @@ workflows; they do not refresh the combined deployment automatically.
 The cross-repository checkouts require public product repositories; private
 repositories need an appropriately scoped checkout token.
 
-## Homepage hierarchy
+## Company hierarchy
 
-The homepage introduces Applications and Records as the two main areas of the
-studio. Music apps and map apps are categories within Applications. The full app list and lab projects live on
-`/products/`, grouped into music software, maps, and other apps. Shared groupings
-are defined in `src/data/site.ts`; the existing app and beta URLs are retained.
-Primary navigation is Applications, Records, About, and Contact. Learning remains at `/learning/`,
-linked from a compact homepage note and the secondary footer navigation.
+Oblong Grape is the parent creative company. `src/data/divisions.ts` records the
+three divisions and the requested project families. Labs (`/labs/`) contains all
+technical and experimental applications, including MapState, GrowState, MonochromePod,
+GIS consulting and training. Audio (`/audio/`) contains music software and
+instruments. Records (`/records/`) contains independent music releases.
 
-The shared footer copyright includes a small, decorative monochrome flag at text
-height. `OriginFlag.astro` uses the active Earth Mode ink and surface tokens.
+The primary navigation is Audio, Labs, Records, About and Contact. The complete
+application directory remains at `/products/`; existing `#music`, `#maps`, and
+`#other` anchors remain usable. Product groupings come from `src/data/site.ts`.
+Whole Grains and CW-1000 use their original instrument icons and descriptions
+from the Synths project documentation. Chopwell leads the Audio catalog; the four
+standalone instruments follow Chopwell, then Audio effects contains Fluxwell.
+Chopwell is described as a audio workstation in beta. MonochromePod is an
+experimental discovery app in Labs. No release dates or
+download links are added without confirmed releases. Learning stays a secondary
+link near the footer, with existing access configuration retained.
+
+The footer copyright includes a small decorative flag at text height.
+`OriginFlag.astro` uses the active Earth Mode ink and surface tokens.
 
 ## Records
 

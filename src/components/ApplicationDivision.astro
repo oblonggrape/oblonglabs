@@ -1,0 +1,29 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import ProductList from './ProductList.astro';
+import { withBase, type Product } from '../data/site';
+interface Props { name: string; formalName: string; lead: string; description: string; products: Product[]; productsTitle?: string }
+const { name, formalName, lead, description, products, productsTitle = 'Applications' } = Astro.props;
+---
+<SiteLayout title={name} description={`${formalName}. ${description}`}>
+  <section class="shell page-intro division-intro" aria-labelledby="division-title">
+    <p class="eyebrow">{formalName}</p>
+    <h1 id="division-title">{name}<span class="period">.</span></h1>
+    <p class="large-copy">{lead}</p>
+    <p class="division-description">{description}</p>
+    <a class="text-link" href="#applications">Explore the applications <span aria-hidden="true">↓</span></a>
+  </section>
+  <section class="shell division-applications" id="applications" aria-labelledby="applications-title">
+    <h2 id="applications-title">{productsTitle}</h2>
+    <ProductList items={products} />
+  </section>
+  <slot />
+  <div class="shell directory-link"><a class="text-link" href={withBase('/products/')}><span aria-hidden="true">←</span> All applications</a></div>
+</SiteLayout>
+<style>
+  .division-intro .large-copy {max-width:720px;}
+  .division-description {max-width:660px;margin-top:24px;font-size:16px;line-height:1.8;}
+  .division-applications h2 {font-size:32px;margin-bottom:28px;}
+  .directory-link {padding-bottom:72px;}
+  @media(max-width:680px){.division-description{font-size:14px;}.directory-link{padding-bottom:48px;}}
+</style>

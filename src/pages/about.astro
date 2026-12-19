@@ -2,9 +2,17 @@
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Logo from '../components/Logo.astro';
 import { withBase } from '../data/site';
+import { divisions } from '../data/divisions';
 ---
-<SiteLayout title="About"><section class="shell page-intro"><p class="eyebrow">The studio</p><h1>Independent<br />by design<span class="period">.</span></h1></section><section class="shell about-grid"><div class="about-mark"><Logo watch /></div><div class="prose"><p class="large-copy">Oblong Labs is an independent creative studio working across software, musical instruments and independent music releases.</p><p>The work includes native apps, websites, audio software, developer tools and independent music. Different projects, with room to experiment.</p><h2>Practical tools.<br />Thoughtful interfaces.</h2><p>Each product starts with something worth making easier. The aim is useful software that gives people room to focus on their work.</p><div class="studio-links"><a class="text-link" href={withBase('/products/')}>Explore Applications <span aria-hidden="true">↗</span></a><a class="text-link" href={withBase('/records/')}>Records <span aria-hidden="true">↗</span></a></div></div></section></SiteLayout>
+<SiteLayout title="About"><section class="shell page-intro"><p class="eyebrow">The studio</p><h1>Independent<br />by design<span class="period">.</span></h1></section><section class="shell about-grid"><div class="about-mark"><Logo watch /></div><div class="prose"><p class="large-copy">Oblong Grape is the parent creative company behind Labs, Audio and Records.</p><p>Three related parts of one independent company: technical exploration, music production software and instruments, and independent music releases.</p><h2>Different ways<br />to explore.</h2><p>Labs, Audio and Records give each kind of work its own home, with a shared identity and room for experimentation.</p><div class="studio-links"><a class="text-link" href={withBase('/products/')}>Explore Applications <span aria-hidden="true">↗</span></a><a class="text-link" href={withBase('/records/')}>Records <span aria-hidden="true">↗</span></a></div></div></section><section class="shell divisions" aria-label="The Oblong Grape family">{divisions.map(division => <article><h2><a href={withBase(division.href)}>{division.formalName}</a></h2><p>{division.description}</p>{division.projects.length > 0 && <ul>{division.projects.map(project => <li>{project}</li>)}</ul>}</article>)}</section></SiteLayout>
 
 <style>
   .studio-links {display:flex;flex-wrap:wrap;gap:0 32px;}
+  .divisions {padding-bottom:80px;}
+  .divisions article {display:grid;grid-template-columns:1fr 1fr;gap:24px 8%;padding-block:40px;border-top:1px solid var(--rule);}
+  .divisions h2 {font-size:clamp(28px,3vw,42px);}
+  .divisions h2 a {text-decoration:none;}
+  .divisions p {font-size:15px;line-height:1.8;}
+  .divisions ul {grid-column:2;margin:0;padding-left:18px;font-size:14px;line-height:1.9;}
+  @media(max-width:680px){.divisions article{grid-template-columns:minmax(0,1fr);}.divisions ul{grid-column:1;}}
 </style>
