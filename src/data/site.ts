@@ -8,7 +8,7 @@ import macremoteIcon from '../../Assets/AppIcons/macremote.png';
 import earthIcon from '../../Assets/AppIcons/earth-16.png';
 import omahaIcon from '../../Assets/AppIcons/omaha-cw7.png';
 import wholeGrainsIcon from '../../Assets/AppIcons/whole-grains.png';
-import cw1000Icon from '../../Assets/AppIcons/cw-1000.png';
+import og1000Icon from '../../Assets/AppIcons/og-1000.png';
 
 export const site = { name: 'Oblong Grape', contactEmail: 'contact@oblonggrape.com', githubUrl: '' };
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
@@ -18,7 +18,7 @@ export const products: Product[] = [
   { name: 'EARTH-16', icon: earthIcon, category: 'Music & audio', description: 'A 16-voice subtractive synthesizer. Two oscillators, a resonant ladder filter and evolving modulation.', color: 'vegetation', status: 'In development', url: '/earth-16/', linkLabel: 'Explore EARTH-16' },
   { name: 'OMAHA CW7', icon: omahaIcon, category: 'Music & audio', description: 'Six-operator FM synthesis with eight voices, 32 algorithms and DX7/TX7 sound import.', color: 'soil', status: 'In development', url: '/omaha-cw7/', linkLabel: 'Explore OMAHA CW7' },
   { name: 'Whole Grains', icon: wholeGrainsIcon, category: 'Music & audio', description: 'A 16-voice granular sampler. Load a sample, explore its slices and blend from clean playback into a cloud of grains.', color: 'sunlight', status: 'In development' },
-  { name: 'CW-1000', icon: cw1000Icon, category: 'Music & audio', description: 'Four drum machines in one rhythm system: CW808, CW909, CW606 and CWFM. Build layered patterns with swing, per-step sound controls, chance and repeats.', color: 'soil', status: 'In development' },
+  { name: 'OG-1000', icon: og1000Icon, category: 'Music & audio', description: 'Four drum machines in one rhythm system: CW808, CW909, CW606 and CWFM. Build layered patterns with swing, per-step sound controls, chance and repeats.', color: 'soil', status: 'In development' },
   { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/mapstate/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
   {
     name: 'fluxwell',
@@ -78,6 +78,6 @@ export const labProjects: Product[] = [
 export const audioProducts = products.filter(product => ['Audio workstation', 'Music & audio', 'Audio effects'].includes(product.category));
 export const labsProducts = products.filter(product => !audioProducts.includes(product));
 
-export const instrumentProducts = audioProducts.filter(product => ['EARTH-16', 'OMAHA CW7', 'Whole Grains', 'CW-1000'].includes(product.name));
+export const instrumentProducts = audioProducts.filter(product => ['EARTH-16', 'OMAHA CW7', 'Whole Grains', 'OG-1000'].includes(product.name));
 export const audioEffects = audioProducts.filter(product => product.category === 'Audio effects');
 export const audioApps = audioProducts.filter(product => !instrumentProducts.includes(product) && !audioEffects.includes(product));

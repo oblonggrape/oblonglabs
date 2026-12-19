@@ -11,6 +11,6 @@ Regenerate these SVGs with: node scripts/app-icons.mjs
 
 No existing dedicated app artwork was found for Glowflux or FileExplorer.
 
-Whole Grains and CW-1000 use the original macOS artwork copied from
+Whole Grains and OG-1000 use the original macOS artwork copied from
 oblonglabs_suite/Synths/Resources/Icons/*-mac.png. Their artwork and transparent
 Mac margins are preserved.
