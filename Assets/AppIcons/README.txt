@@ -9,7 +9,7 @@ The website imports the PNGs and serves optimized small versions automatically.
 The original collected PNGs remain in ../Website-Icons-2026-12-14/.
 Regenerate these SVGs with: node scripts/app-icons.mjs
 
-No existing dedicated app artwork was found for Glowflux or FileExplorer.
+No existing dedicated app artwork was found for FileExplorer.
 
 Whole Grains and OG-1000 use the original macOS artwork copied from
 oblonglabs_suite/Synths/Resources/Icons/*-mac.png. Their artwork and transparent

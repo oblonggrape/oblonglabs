@@ -5,7 +5,7 @@ import sharp from 'sharp';
 // copy of the app's real artwork with a transparent app-icon silhouette.
 const originals = new URL('../Assets/Website-Icons-2026-12-14/', import.meta.url);
 const destination = new URL('../Assets/AppIcons/', import.meta.url);
-const icons = ['mapstate', 'chopwell', 'monochromepod', 'aquastate', 'growstate', 'macremote', 'routestate'];
+const icons = ['mapstate', 'chopwell', 'monochromepod', 'aquastate', 'growstate', 'macremote', 'routestate', 'fluxwell'];
 await mkdir(destination, { recursive: true });
 
 for (const name of icons) {
@@ -35,6 +35,10 @@ The website imports the PNGs and serves optimized small versions automatically.
 The original collected PNGs remain in ../Website-Icons-2026-12-14/.
 Regenerate these SVGs with: node scripts/app-icons.mjs
 
-No existing dedicated app artwork was found for Glowflux or FileExplorer.
+No existing dedicated app artwork was found for FileExplorer.
+
+Whole Grains and OG-1000 use the original macOS artwork copied from
+oblonglabs_suite/Synths/Resources/Icons/*-mac.png. Their artwork and transparent
+Mac margins are preserved.
 `);
 console.log(`Prepared ${icons.length} portable app icons in Assets/AppIcons/.`);

@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import icon from '../../Assets/AppIcons/fluxwell.png';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import FluxwellGallery from '../components/FluxwellGallery.astro';
 import { withBase } from '../data/site';
@@ -13,6 +15,7 @@ const features = [
 ---
 <SiteLayout title="fluxwell" description="fluxwell is a creative audio-effects app for macOS. Fuzz, phaser, stereo tremolo, worn-tape textures and analog-style echoes. Standalone, AU and VST3.">
   <section class="shell page-intro fluxwell-intro" aria-labelledby="fluxwell-title">
+    <Image class="fluxwell-icon" src={icon} alt="" width={128} height={128} densities={[1, 2]} format="png" loading="eager" />
     <p class="eyebrow">Oblong Grape Audio / macOS</p>
     <h1 id="fluxwell-title">fluxwell<span class="period">.</span></h1>
     <p class="fluxwell-tagline">Give your sound<br />a little drift.</p>
@@ -35,6 +38,7 @@ const features = [
 </SiteLayout>
 <style>
   .fluxwell-intro {padding-bottom:0;}
+  .fluxwell-icon {display:block;width:128px;height:128px;margin-bottom:32px;}
   .fluxwell-tagline {font-size:clamp(36px,4.5vw,64px);line-height:1.05;letter-spacing:-.055em;margin-top:38px;}
   .fluxwell-description {max-width:660px;font-size:18px;line-height:1.75;margin-top:28px;}
   .fluxwell-details {display:flex;justify-content:space-between;gap:20px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:45px;padding:18px 0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;}
@@ -47,5 +51,5 @@ const features = [
   tbody th {width:22%;font-weight:600;}
   .fluxwell-outro {border-top:1px solid var(--rule);padding-top:40px;padding-bottom:80px;}
   .fluxwell-outro>p:not(.large-copy) {max-width:620px;margin-top:20px;font-size:15px;line-height:1.8;}
-  @media(max-width:480px){.fluxwell-description{font-size:16px;}.fluxwell-details{font-size:9px;}table{font-size:13px;}th{padding-right:18px;}.fluxwell-outro{padding-bottom:60px;}}
+  @media(max-width:480px){.fluxwell-icon{width:96px;height:96px;margin-bottom:24px;}.fluxwell-description{font-size:16px;}.fluxwell-details{font-size:9px;}table{font-size:13px;}th{padding-right:18px;}.fluxwell-outro{padding-bottom:60px;}}
 </style>

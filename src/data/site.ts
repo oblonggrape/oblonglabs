@@ -9,6 +9,7 @@ import earthIcon from '../../Assets/AppIcons/earth-16.png';
 import omahaIcon from '../../Assets/AppIcons/omaha-cw7.png';
 import wholeGrainsIcon from '../../Assets/AppIcons/whole-grains.png';
 import og1000Icon from '../../Assets/AppIcons/og-1000.png';
+import fluxwellIcon from '../../Assets/AppIcons/fluxwell.png';
 
 export const site = { name: 'Oblong Grape', contactEmail: 'contact@oblonggrape.com', githubUrl: '' };
 export const withBase = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
@@ -21,7 +22,7 @@ export const products: Product[] = [
   { name: 'OG-1000', icon: og1000Icon, category: 'Music & audio', description: 'Four drum machines in one rhythm system: CW808, CW909, CW606 and CWFM. Build layered patterns with swing, per-step sound controls, chance and repeats.', color: 'soil', status: 'In development' },
   { name: 'MapState', icon: mapstateIcon, category: 'Maps & fieldwork', description: 'A mapping app for organizing locations, updating records and tracking fieldwork.', color: 'water', platform: 'Mac, iPhone and iPad', status: 'TestFlight beta', url: '/mapstate/', betaUrl: 'https://testflight.apple.com/join/YjNnanSj' },
   {
-    name: 'fluxwell',
+    name: 'fluxwell', icon: fluxwellIcon,
     category: 'Audio effects',
     description: 'A playful audio-effects rack for adding fuzz, tape textures and echo.',
     color: 'wildflowers',
