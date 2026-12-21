@@ -2,7 +2,7 @@ export const divisions = [
   {
     name: 'Audio', formalName: 'Oblong Grape Audio', href: '/audio/', label: 'Software & instruments',
     description: 'Music production software and instruments. Tools for chopping samples, shaping sounds and following a musical idea.',
-    projects: ['Chopwell', 'Earth-16', 'Omaha CW7', 'Whole Grains', 'OG-1000', 'Fluxwell'],
+    projects: ['Chopwell', 'Earth-16', 'Omaha OG7', 'OG Grains', 'OG-1000', 'Fluxwell'],
     links: [{ label: 'Chopwell', href: '/chopwell/' }, { label: 'Instruments', href: '/audio/#instruments' }],
   },
   {

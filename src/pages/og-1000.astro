@@ -1,0 +1,19 @@
+---
+import SynthSite from '../components/SynthSite.astro';
+import icon from '../../Assets/AppIcons/og-1000.png';
+const phones = [{ file: 'phone-beat', label: 'Beat' }, { file: 'phone-pads', label: 'Pads' }];
+const features = [
+  { title: 'Four machines, one beat.', text: 'CW808, CW909, CW606 and CWFM each have their own drums and pattern, and they all play together in time. Mute any of them as you go.' },
+  { title: 'Chop your own.', text: 'Chop Engine adds 16 pads for your samples. Trim them, chop them at the hits or in equal parts, and play a step in reverse.' },
+  { title: 'Every step its own.', text: 'Change the tuning, decay or tone of a single hit without touching the rest of the drum.' },
+  { title: 'Leave some to chance.', text: 'Set how often a step plays, or roll it up to four times before the next one.' },
+  { title: 'Swing it.', text: 'Build beats of 1, 2, 4 or 8 bars with swing and accents. Or press Rec and play the pads over the loop.' },
+  { title: 'Shape each machine.', text: 'Every machine has its own filter, drive, crush, echo and reverb sends, with shared effects over the whole beat.' },
+];
+const steps = [
+  { title: 'Lay down a kick', text: 'Pick a machine and tap steps into the grid, or record from the pads.' },
+  { title: 'Layer another machine', text: 'Switch machines and add to the beat. Try hats from one and a snare from another.' },
+  { title: 'Loosen it up', text: 'Add swing, accents and a few chance steps. Save the beat with its sounds, samples and effects together.' },
+];
+---
+<SynthSite name="OG-1000" family="Rhythm system" headline="Four drum machines. One groove." description="CW808, CW909, CW606 and CWFM in one rhythm system, with Chop Engine for your own samples. Build layered patterns with swing, per-step sound controls, chance and repeats." icon={icon} phones={phones} stats={[{value:'4 + Chop',label:'Machines'},{value:'16',label:'Sample pads'},{value:'Up to 8',label:'Bars'}]} features={features} steps={steps} sibling={{name:'EARTH-16',url:'/earth-16/',text:'Add a bassline or a pad with a 16-voice subtractive synthesizer.'}} />

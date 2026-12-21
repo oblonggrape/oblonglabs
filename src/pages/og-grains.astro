@@ -1,0 +1,18 @@
+---
+import SynthSite from '../components/SynthSite.astro';
+import icon from '../../Assets/AppIcons/og-grains.png';
+const features = [
+  { title: 'Bring a sample.', text: 'Load a WAV, AIFF, FLAC, MP3, M4A or Ogg file and use up to its first minute, or start with one of eight original factory samples. The root key and slices are found for you.' },
+  { title: 'Record what’s around you.', text: 'Take up to a minute from the microphone or an audio interface, and it becomes your next sample.' },
+  { title: 'Clean to cloud.', text: 'One Smear control blends from the untouched sample into a moving cloud of grains.' },
+  { title: 'See every grain.', text: 'Drag across the waveform to move through the sound. White dots show each grain as it plays, and brackets set the region you want to stay inside.' },
+  { title: 'Play the slices.', text: 'Turn on Slice keys to put each slice on its own key. Double-click a slice to work with that piece alone.' },
+  { title: 'Two dials at once.', text: 'Choose what each side of the XY pad controls, then move both with a finger. The pad is saved with your sound.' },
+];
+const steps = [
+  { title: 'Load something', text: 'A chord, a voice, a bit of a field recording. Or pick a factory sample and start from there.' },
+  { title: 'Find the good part', text: 'Drag through the waveform while holding a note. Tighten the region around the moment you like.' },
+  { title: 'Smear it', text: 'Bring up Smear, then change grain size and density. Save the result: your sample is stored inside the sound.' },
+];
+---
+<SynthSite name="OG Grains" family="Granular sampler" headline="Take a sound apart. Play what’s inside." description="A 16-voice granular sampler. Load a sample, explore its slices and blend from clean playback into a cloud of grains." icon={icon} stats={[{value:'16',label:'Voices'},{value:'Up to 1 min',label:'Sample length'},{value:'Granular',label:'Synthesis'}]} features={features} steps={steps} sibling={{name:'OG-1000',url:'/og-1000/',text:'Put a beat under it with four drum machines and a sample chopper in one rhythm system.'}} />

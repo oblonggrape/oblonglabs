@@ -5,6 +5,8 @@ export default defineConfig({
   site: process.env.SITE_URL || 'https://oblonggrape.com',
   base: process.env.BASE_PATH || '/',
   trailingSlash: 'always',
+  // Omaha OG7 was Omaha CW7 until December 2026; keep its published address working.
+  redirects: { '/omaha-cw7': `${(process.env.BASE_PATH || '/').replace(/\/$/, '')}/omaha-og7/` },
   // Keep page styling with the HTML so a separate CSS request cannot leave it unstyled.
   build: { inlineStylesheets: 'always' },
   integrations: [starlight({

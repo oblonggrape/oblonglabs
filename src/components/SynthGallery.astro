@@ -1,0 +1,70 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+interface Props { name: string; slug: string; phones: { file: string; label: string }[] }
+const { name, slug, phones } = Astro.props;
+const files = import.meta.glob<{ default: ImageMetadata }>('../../Assets/Screenshots/instruments/*.png', { eager: true });
+const shot = (file: string) => {
+  const image = files[`../../Assets/Screenshots/instruments/${slug}-${file}.png`];
+  if (!image) throw new Error(`Missing screenshot: ${slug}-${file}.png`);
+  return image.default;
+};
+const schemes = ['Earth', 'Desert', 'Boreal', 'Arctic', 'Light', 'Dark'].map(label => ({ label, image: shot(label.toLowerCase()) }));
+---
+<section class="shell synth-gallery" id="color-schemes" aria-labelledby="schemes-title" data-synth-gallery data-no-theme-switch>
+  <div class="schemes-heading">
+    <h2 id="schemes-title">Pick your colors.</h2>
+    <p>Six color schemes, from the greens and browns of Earth to a plain Light or Dark. Rotate the colors within a scheme, or invert them, until it feels like yours. Your choice only changes the look, never the sound.</p>
+  </div>
+  <div class="scheme-controls" role="group" aria-label={`Choose ${name} color scheme`}>
+    {schemes.map((scheme, i) => <button type="button" data-scheme={i} aria-pressed={i === 0 ? 'true' : 'false'}>{scheme.label}</button>)}
+  </div>
+  <div class="scheme-stage">
+    {schemes.map((scheme, i) => <div data-frame hidden={i !== 0}>
+      <Image src={scheme.image} alt={`${name} on a large screen in the ${scheme.label} color scheme`} widths={[480, 960, 1440, 1920]} sizes="(max-width: 680px) calc(100vw - 40px), (max-width: 1264px) calc(100vw - 64px), 1200px" format="webp" quality={88} loading={i === 0 ? 'eager' : 'lazy'} />
+    </div>)}
+  </div>
+  <span class="sr-only" data-scheme-status role="status" aria-live="polite"></span>
+</section>
+<section class="shell synth-phones" aria-labelledby="phones-title">
+  <h2 id="phones-title">In your pocket.</h2>
+  <ul>
+    {phones.map(phone => <li><Image src={shot(phone.file)} alt={`${name} ${phone.label} screen in an iPhone-sized layout`} widths={[390, 780]} sizes="(max-width: 680px) 70vw, 340px" format="webp" quality={88} loading="lazy" /><p>{phone.label}</p></li>)}
+  </ul>
+</section>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-synth-gallery]').forEach(gallery => {
+    const frames = [...gallery.querySelectorAll<HTMLElement>('[data-frame]')];
+    const buttons = [...gallery.querySelectorAll<HTMLButtonElement>('[data-scheme]')];
+    const status = gallery.querySelector<HTMLElement>('[data-scheme-status]')!;
+    buttons.forEach((button, index) => button.addEventListener('click', () => {
+      frames.forEach((frame, i) => { frame.hidden = i !== index; });
+      buttons.forEach((other, i) => other.setAttribute('aria-pressed', String(i === index)));
+      status.textContent = `${button.textContent} color scheme shown.`;
+    }));
+  });
+</script>
+<style>
+  .synth-gallery {padding-block:80px 60px;}
+  .schemes-heading {display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:start;}
+  h2 {font-size:clamp(30px,3.4vw,48px);}
+  .schemes-heading p {font-size:15px;line-height:1.8;max-width:480px;}
+  .scheme-controls {display:flex;flex-wrap:wrap;gap:8px;margin-block:36px 20px;}
+  button {font:500 12px/1.4 var(--font-body);min-height:44px;padding:9px 16px;border:1px solid var(--ink);border-radius:3px;background:var(--surface);color:var(--ink);cursor:pointer;}
+  button[aria-pressed='true'] {background:var(--ink);color:var(--surface);}
+  .scheme-stage {aspect-ratio:1280 / 900;}
+  .scheme-stage [hidden] {display:none;}
+  .scheme-stage :global(img),.synth-phones :global(img) {display:block;width:100%;height:auto;border-radius:8px;}
+  .synth-phones {border-top:1px solid var(--rule);padding-block:55px 70px;}
+  .synth-phones ul {list-style:none;display:flex;gap:32px;padding:0;margin:36px 0 0;}
+  .synth-phones li {flex:0 1 340px;min-width:0;}
+  .synth-phones li p {font-size:12px;padding-top:14px;}
+  @media(max-width:760px) {
+    .synth-gallery {padding-block:50px 40px;}
+    .schemes-heading {grid-template-columns:1fr;gap:20px;}
+    .scheme-controls {margin-block:24px 16px;}
+    .synth-phones {padding-block:40px;}
+    .synth-phones ul {gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;}
+    .synth-phones li {flex:0 0 70%;scroll-snap-align:start;}
+  }
+</style>

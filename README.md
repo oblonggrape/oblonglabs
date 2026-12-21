@@ -95,8 +95,9 @@ instruments. Records (`/records/`) contains independent music releases.
 The primary navigation is Audio, Labs, Records, About and Contact. The complete
 application directory remains at `/products/`; existing `#music`, `#maps`, and
 `#other` anchors remain usable. Product groupings come from `src/data/site.ts`.
-Whole Grains and OG-1000 use their original instrument icons and descriptions
-from the Synths project documentation. Chopwell leads the Audio catalog; the four
+OG Grains was Whole Grains, and Omaha OG7 was Omaha CW7, until December 2026; `/omaha-cw7/`
+redirects to `/omaha-og7/`. Each instrument has a page built from `SynthSite.astro`, with its
+TestFlight link read from `src/data/site.ts`. Chopwell leads the Audio catalog; the four
 standalone instruments follow Chopwell, then Audio effects contains Fluxwell.
 Chopwell is described as a audio workstation in beta. MonochromePod is an
 experimental discovery app in Labs. No release dates or

@@ -11,6 +11,7 @@ Regenerate these SVGs with: node scripts/app-icons.mjs
 
 No existing dedicated app artwork was found for FileExplorer.
 
-Whole Grains and OG-1000 use the original macOS artwork copied from
-oblonglabs_suite/Synths/Resources/Icons/*-mac.png. Their artwork and transparent
-Mac margins are preserved.
+EARTH-16 and OG-1000 use the full-square artwork from their TestFlight builds.
+OG Grains (formerly Whole Grains) and Omaha OG7 (formerly Omaha CW7) are adapted
+from their earlier app icons. The full squares in ../Website-Icons-2026-12-14/ are
+1024 x 1024 with no transparency, ready to use as iOS app icons.
