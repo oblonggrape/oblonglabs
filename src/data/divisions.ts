@@ -17,4 +17,10 @@ export const divisions = [
     projects: [],
     links: [{ label: 'Explore Records', href: '/records/' }],
   },
+  {
+    name: 'Studio', formalName: 'Oblong Grape Studio', href: '/studio/', label: 'Visual art',
+    description: 'Visual art and prints.',
+    projects: [],
+    links: [{ label: 'Explore Studio', href: '/studio/' }],
+  },
 ] as const;

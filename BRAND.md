@@ -49,8 +49,9 @@ Oblong Grape is the parent creative company and shared site wordmark. Labs is th
 short public name of Oblong Labs: experimental and technical applications, including discovery software,
 including GIS, mapping, data management, consulting and training. Oblong Grape Audio
 is the music software and instruments family. Oblong Grape Records is the releases
-family. Keep the shared logo and Earth Mode system across all three. Primary links
-are Audio, Labs, Records, About and Contact; Applications remains the full directory.
+family. Oblong Grape Studio is visual art and prints. Keep the shared logo
+and Earth Mode system across all four. Primary links are Audio, Labs, Records, Studio,
+About and Contact; Applications remains the full directory.
 
 ## Adirondack origin mark
 

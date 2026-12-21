@@ -87,12 +87,14 @@ repositories need an appropriately scoped checkout token.
 ## Company hierarchy
 
 Oblong Grape is the parent creative company. `src/data/divisions.ts` records the
-three divisions and the requested project families. Labs (`/labs/`) contains all
+four divisions and the requested project families. Labs (`/labs/`) contains all
 technical and experimental applications, including MapState, GrowState, MonochromePod,
 GIS consulting and training. Audio (`/audio/`) contains music software and
 instruments. Records (`/records/`) contains independent music releases.
+Studio (`/studio/`) is a placeholder page for visual art and prints; nothing is
+shown or for sale yet.
 
-The primary navigation is Audio, Labs, Records, About and Contact. The complete
+The primary navigation is Audio, Labs, Records, Studio, About and Contact. The complete
 application directory remains at `/products/`; existing `#music`, `#maps`, and
 `#other` anchors remain usable. Product groupings come from `src/data/site.ts`.
 OG Grains was Whole Grains, and Omaha OG7 was Omaha CW7, until December 2026; `/omaha-cw7/`

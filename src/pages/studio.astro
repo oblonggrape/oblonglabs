@@ -1,0 +1,28 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+---
+<SiteLayout title="Studio" description="Visual art and prints.">
+  <section class="studio-intro shell" aria-labelledby="studio-title">
+    <p class="eyebrow">Oblong Grape Studio</p>
+    <h1 id="studio-title">Studio</h1>
+    <p class="studio-lead">Visual art and prints.</p>
+    <div class="studio-colophon">
+      <span>OBL / Studio</span>
+      <span>Visual art</span>
+    </div>
+  </section>
+</SiteLayout>
+<style>
+  .studio-intro {padding-top:64px;padding-bottom:80px;}
+  .studio-intro > .eyebrow {margin-bottom:60px;}
+  h1 {font-size:clamp(88px,14vw,200px);line-height:.92;}
+  .studio-lead {margin-top:64px;padding-top:32px;border-top:1px solid var(--rule);font-size:clamp(24px,2.6vw,38px);line-height:1.3;letter-spacing:-.04em;}
+  .studio-colophon {display:flex;justify-content:space-between;gap:24px;margin-top:80px;padding-top:18px;border-top:1px solid var(--rule);font-size:10px;letter-spacing:.1em;text-transform:uppercase;}
+  @media(max-width:680px) {
+    .studio-intro {padding-top:40px;padding-bottom:56px;}
+    .studio-intro > .eyebrow {margin-bottom:42px;}
+    h1 {font-size:clamp(64px,17vw,112px);}
+    .studio-lead {margin-top:40px;padding-top:24px;font-size:28px;}
+    .studio-colophon {margin-top:48px;font-size:9px;}
+  }
+</style>
