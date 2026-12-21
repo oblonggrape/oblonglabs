@@ -1,9 +1,10 @@
 ---
 import Footer from '@astrojs/starlight/components/Footer.astro';
 import OriginFlag from './OriginFlag.astro';
+import AdirondackOrigin from './AdirondackOrigin.astro';
 ---
 <Footer><slot /></Footer>
-<div class="docs-origin"><span class="copyright">© {new Date().getFullYear()} Oblong Grape <OriginFlag /></span></div>
+<div class="docs-origin"><span class="copyright">© {new Date().getFullYear()} Oblong Grape <span class="origin-symbols"><OriginFlag /><AdirondackOrigin /></span></span></div>
 <style>
   .docs-origin {margin-top:32px;padding-top:20px;border-top:1px solid var(--divider);font-size:10px;letter-spacing:.04em;text-transform:uppercase;}
 </style>

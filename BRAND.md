@@ -51,3 +51,11 @@ including GIS, mapping, data management, consulting and training. Oblong Grape A
 is the music software and instruments family. Oblong Grape Records is the releases
 family. Keep the shared logo and Earth Mode system across all three. Primary links
 are Audio, Labs, Records, About and Contact; Applications remains the full directory.
+
+## Adirondack origin mark
+
+The original two-peak location mark lives in `src/brand/adirondacks.svg`. It is not an official regional emblem. Its viewBox is 108 × 84; both open paths use a 14-unit stroke with round joins and caps. Rear peak: (10,72) → (46,16) → (70,52). Front peak: (38,72) → (70,28) → (98,72). Keep paths, widths and overlap order fixed. Only colors vary, using the same `--oblong-upper` and `--oblong-lower` tokens as the studio symbol, with Water/Vegetation fallbacks. No enclosing badge.
+
+Use as an icon-only cluster: existing USA flag, Adirondack peaks, then NY. Match their rendered heights; do not add visible labels. Accessible names and hover titles identify each symbol. `AdirondackOrigin.astro` supplies the reusable footer treatment. Identical SVG copies are included in the Chopwell, MapState and GrowState sites; update those copies together if canonical geometry changes.
+
+The New York mark lives in `src/brand/new-york.svg`, also 108 × 84. N: (10,66) → (10,18) → (46,66) → (46,18). Y: (62,18) → (80,42) → (98,18), with stem (80,42) → (80,66). Strokes are 10 units with round joins and caps; N uses the upper color, Y the lower. It uses geometric paths, not a font.

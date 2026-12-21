@@ -1,0 +1,13 @@
+---
+import mountains from '../brand/adirondacks.svg?raw';
+import newYork from '../brand/new-york.svg?raw';
+---
+<span class="regional-origin">
+  <span class="regional-mark" role="img" aria-label="Adirondacks" title="Adirondacks" set:html={mountains} />
+  <span class="regional-mark" role="img" aria-label="New York" title="New York" set:html={newYork} />
+</span>
+<style>
+  .regional-origin {display:inline-flex;align-items:center;gap:.65em;vertical-align:middle;}
+  .regional-mark {display:block;width:1.3em;height:1em;flex-shrink:0;}
+  .regional-mark :global(svg) {display:block;width:100%;height:100%;}
+</style>
