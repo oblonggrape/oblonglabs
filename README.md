@@ -28,6 +28,7 @@ npm run preview
 - `src/content/docs/learning/`: Starlight training content. The existing `/learning/` URL is retained for published links. Add materials and update the sidebar in `astro.config.mjs` as the offering develops.
 - `src/components/`: shared logo, wordmark, branding, navigation, footer and product list.
 - `src/data/site.ts`: products, optional URLs, screenshot paths, platforms, status, contact and GitHub link. Unset fields do not produce fake links.
+- `src/data/videos.ts`: the videos on the OGTV page, newest first.
 - `src/brand/mark.svg`: canonical logo geometry.
 - `src/brand/colors.ts`: exact runtime palette, accessible semantic themes and shuffled selection algorithm.
 - `src/scripts/brand.ts`: site-wide theme application and gesture guards; no framework or network calls.

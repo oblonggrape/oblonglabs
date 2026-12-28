@@ -1,0 +1,53 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { channelUrl, videos } from '../data/videos';
+
+// Earth Mode: water, vegetation, soil, sunlight, flowers, wildflowers.
+const earth = ['#1976D2', '#388E3C', '#795548', '#FBC02D', '#C62828', '#7B1FA2'];
+// Catalog numbers count up from the first upload.
+const catalog = (index: number) => String(videos.length - index).padStart(3, '0');
+---
+<SiteLayout title="OGTV" description="OGTV. Music videos from Oblong Grape.">
+  <section class="tv shell" aria-labelledby="tv-title">
+    <h1 id="tv-title">OGTV</h1>
+    <div class="tv-earth" aria-hidden="true">{earth.map(color => <span style={`background:${color}`}></span>)}</div>
+    <ol class="tv-videos" reversed>
+      {videos.map((video, index) => <li style={`--shape:${video.shape ?? '16 / 9'}`}>
+        <div class="tv-screen">
+          <iframe src={`https://www.youtube-nocookie.com/embed/${video.id}?rel=0&playsinline=1`} title={video.title} loading={index ? 'lazy' : 'eager'} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <div class="tv-notes">
+          <p>OGTV {catalog(index)}</p>
+          <h2>{video.title}</h2>
+          {video.note && <p>{video.note}</p>}
+        </div>
+      </li>)}
+    </ol>
+    <div class="tv-colophon">
+      <span>OBL / TV</span>
+      <a href={channelUrl}>YouTube <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+</SiteLayout>
+<style>
+  .tv {padding-top:40px;padding-bottom:64px;}
+  h1 {font-size:clamp(56px,8vw,112px);line-height:.92;}
+  .tv-earth {display:grid;grid-template-columns:repeat(6,1fr);height:6px;margin-top:28px;}
+  .tv-videos {margin:28px 0 0;padding:0;list-style:none;}
+  .tv-videos li {display:grid;grid-template-columns:minmax(0,min(960px,calc(62svh * var(--shape)))) minmax(160px,1fr);gap:28px;align-items:end;}
+  .tv-videos li + li {margin-top:56px;padding-top:56px;border-top:1px solid var(--rule);}
+  .tv-screen {aspect-ratio:var(--shape);background:#000;}
+  iframe {display:block;width:100%;height:100%;border:0;}
+  .tv-notes {font-size:10px;letter-spacing:.1em;line-height:1.9;text-transform:uppercase;}
+  .tv-notes h2 {margin:6px 0;font-size:24px;line-height:1.15;letter-spacing:-.02em;text-transform:lowercase;}
+  .tv-colophon {display:flex;justify-content:space-between;gap:24px;margin-top:56px;padding-top:18px;border-top:1px solid var(--rule);font-size:10px;letter-spacing:.1em;text-transform:uppercase;}
+  @media(max-width:860px) {
+    .tv-videos li {grid-template-columns:minmax(0,1fr);gap:14px;}
+  }
+  @media(max-width:680px) {
+    .tv {padding-top:28px;padding-bottom:48px;}
+    .tv-earth {margin-top:20px;}
+    .tv-videos {margin-top:20px;}
+    .tv-colophon {margin-top:40px;font-size:9px;}
+  }
+</style>
