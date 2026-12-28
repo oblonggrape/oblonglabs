@@ -1,0 +1,20 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { site } from '../data/site';
+---
+<SiteLayout title="Privacy" description="How chopwell handles your music and your information."><section class="shell page-intro"><p class="eyebrow">Privacy · chopwell</p><h1>Your music<br />stays yours<span class="period">.</span></h1><div class="prose">
+<p class="large-copy">chopwell has no account, no ads, no analytics and no tracking. We do not collect your data.</p>
+<h2>On your device</h2>
+<p>Your beats, recordings, samples, covers and settings are saved on your device. The microphone, and audio from other apps, are used only when you record, and the recording is saved in your project.</p>
+<h2>iCloud features</h2>
+<p>If you use shared beats, collection sync or beat battles, that content is stored with Apple in iCloud under your Apple Account. It can be seen by the people you invite or send a link to. A battle entry includes the audio, title and artist name you enter, and the host can publish it to everyone with the battle link. We cannot see your private iCloud storage. Apple’s own privacy policy covers iCloud.</p>
+<h2>Your local network</h2>
+<p>Tempo sync talks directly to other chopwell devices on your Wi-Fi.</p>
+<h2>Purchases and diagnostics</h2>
+<p>Apple handles purchases; we never receive your payment details. If you choose in your device settings to share diagnostics with developers, Apple may send us crash reports and usage statistics. TestFlight feedback you send reaches us too.</p>
+<h2>Keeping and deleting</h2>
+<p>Your files stay until you delete them. Delete beats inside the app; removing the app removes what is stored only on that device. To remove iCloud content, delete or stop sharing it, or manage chopwell’s data in your iCloud settings.</p>
+<h2>Contact</h2>
+<p>Email <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a> with questions or requests. We use what you send only to reply.</p>
+<p>Updated December 27, 2026.</p>
+</div></section></SiteLayout>
