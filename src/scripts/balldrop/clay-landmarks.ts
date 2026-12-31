@@ -1,9 +1,17 @@
 // Small, handmade miniatures on the actual Earth. No images or additional downloads.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { pressed } from './party';
 
 const UP = new THREE.Vector3(0, 1, 0);
 type Part = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
+/** Where a drop shares the spot, its stop and the compass bearing the miniature steps aside to. */
+type Aside = { lat: number; lon: number; bearing: number; ground: THREE.MeshStandardMaterial; island?: boolean };
+// The radius of a drop's round base, from party.ts, with a little air.
+const BASE = 0.0215;
+// How far from the centre the miniatures stand: on the land, and on a low island in the sea.
+const LAND = 1.014;
+const ISLAND = 1.0055;
 
 /** Historic miniatures are grouped in local coordinates, then pressed onto their real locations. */
 export function createClayLandmarks(place: (lat: number, lon: number, radius?: number) => THREE.Vector3) {
@@ -14,13 +22,20 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   const warm = material(0xd99447);
   const earth = material(0xb96b40);
   const pale = material(0xffe8bc);
-  const iron = material(0xb67547);
+  const iron = material(0x8a5236);
   const green = material(0x579f8a);
   const gold = material(0xf6bd43);
-  const clayPad = material(0x856444);
-  const models: { root: THREE.Group; size: number }[] = [];
+  const grass = material(0x7fb52e);
+  const moved: { root: THREE.Group; half: number; aside: Aside }[] = [];
 
-  function miniature(lat: number, lon: number, height: number, build: (parts: Part[]) => void) {
+  /** Stands a miniature up at a point on the globe, its front to the south, where the camera looks from. */
+  function stand(root: THREE.Group, up: THREE.Vector3, height = LAND) {
+    const east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+    root.position.copy(up).multiplyScalar(height);
+    root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, up, east.clone().cross(up)));
+  }
+
+  function miniature(lat: number, lon: number, height: number, build: (parts: Part[]) => void, aside?: Aside, widest = 0.044) {
     const parts: Part[] = [];
     build(parts);
     const root = new THREE.Group();
@@ -52,13 +67,23 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
     // Centre the footprint, with the underside precisely at local zero.
     const shift = new THREE.Vector3(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
     for (const child of root.children) (child as THREE.Mesh).geometry.translate(shift.x, shift.y, shift.z);
-    // Wide buildings stay miniature too; a stadium must not span the Italian peninsula.
+    // Wide buildings stay miniature too.
     const footprint = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
-    const size = Math.min(height / tall, 0.044 / footprint);
-    root.position.copy(place(lat, lon, 1.014));
-    root.quaternion.setFromUnitVectors(UP, place(lat, lon, 1).normalize());
+    const size = Math.min(height / tall, widest / footprint);
+    stand(root, place(lat, lon).normalize());
     root.scale.setScalar(size);
-    models.push({ root, size });
+    if (aside) {
+      // Its own lump of ground, deep enough to reach the sea or a dip in the land.
+      const half = footprint * size / 2 + 0.003;
+      const deep = 0.018 / size;
+      const wide = half / size;
+      const top = 0.0012 / size;
+      const lump = pressed(aside.island
+        ? [[wide * 1.5, -deep], [wide * 1.36, -deep * 0.45], [wide * 1.18, -deep * 0.1], [wide * 0.96, top], [wide * 0.5, top], [0, top]]
+        : [[wide * 1.14, -deep], [wide * 1.12, -deep * 0.2], [wide * 1.05, -deep * 0.02], [wide * 0.92, top], [wide * 0.5, top], [0, top]]);
+      root.add(new THREE.Mesh(lump, aside.ground));
+      moved.push({ root, half: half * (aside.island ? 1.25 : 1.12), aside });
+    }
     group.add(root);
   }
 
@@ -84,49 +109,51 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   };
 
   // Paris: four splayed legs, two broad decks, the open arch and narrow iron spire.
-  miniature(48.8584, 2.2945, 0.035, parts => {
+  miniature(48.8584, 2.2945, 0.052, parts => {
     for (const x of [-1, 1]) for (const z of [-1, 1]) {
-      beam(parts, iron, [x * 0.43, 0.04, z * 0.43], [x * 0.2, 0.68, z * 0.2], 0.055);
-      beam(parts, iron, [x * 0.2, 0.68, z * 0.2], [x * 0.07, 1.35, z * 0.07], 0.035);
+      beam(parts, iron, [x * 0.43, 0.04, z * 0.43], [x * 0.2, 0.68, z * 0.2], 0.085);
+      beam(parts, iron, [x * 0.2, 0.68, z * 0.2], [x * 0.07, 1.35, z * 0.07], 0.06);
       beam(parts, iron, [x * 0.28, 0.45, z * 0.28], [-x * 0.2, 0.68, z * 0.2], 0.018);
     }
     box(parts, iron, 0, 0.68, 0, 0.57, 0.07, 0.57);
     box(parts, iron, 0, 1.05, 0, 0.31, 0.055, 0.31);
     cylinder(parts, iron, 0, 1.48, 0, 0.10, 0.32, 0.025, 8);
     cylinder(parts, gold, 0, 1.71, 0, 0.016, 0.2, 0.009, 6);
-  });
+  }, { lat: 48.8566, lon: 2.3522, bearing: 238, ground: grass });
 
-  // Giza: separate triangular silhouettes of the three pyramids, pressed onto ochre clay.
-  miniature(29.9792, 31.1342, 0.028, parts => {
-    cylinder(parts, clayPad, 0, 0.035, 0, 0.95, 0.07, 0.88, 16);
+  // Giza: separate triangular silhouettes of the three pyramids, in pale stone on ochre clay.
+  miniature(29.9792, 31.1342, 0.034, parts => {
     for (const [x, z, radius, h] of [[-0.4, 0.1, 0.57, 0.72], [0.36, 0.08, 0.49, 0.63], [0.65, -0.48, 0.28, 0.36]]) {
       const geometry = new THREE.ConeGeometry(radius!, h!, 4);
       geometry.rotateY(Math.PI / 4);
-      add(parts, geometry, warm, x!, h! / 2 + 0.07, z!);
+      add(parts, geometry, pale, x!, h! / 2, z!);
     }
-  });
+  }, { lat: 30.0444, lon: 31.2357, bearing: 250, ground: warm }, 0.032);
 
-  // Rome: an elliptical, open arena with two tiers of rounded arcades and a broken upper wall.
-  miniature(41.8902, 12.4922, 0.025, parts => {
-    const base = new THREE.CylinderGeometry(1, 1.04, 0.09, 28);
-    base.scale(1, 1, 0.72);
-    add(parts, base, earth, 0, 0.045, 0);
-    for (let level = 0; level < 2; level++) {
-      for (let i = 0; i < 22; i++) {
-        if (level === 1 && i > 14) continue;
-        const angle = i / 22 * Math.PI * 2;
-        const next = (i + 1) / 22 * Math.PI * 2;
-        const x = Math.cos(angle) * 0.86, z = Math.sin(angle) * 0.59;
-        cylinder(parts, cream, x, 0.22 + level * 0.29, z, 0.042, 0.26, 0.04, 6);
-        beam(parts, cream, [x, 0.36 + level * 0.29, z], [Math.cos(next) * 0.86, 0.36 + level * 0.29, Math.sin(next) * 0.59], 0.048);
-        // Arch curves, rather than black painted openings.
-        const middle = (angle + next) / 2;
-        const arch = new THREE.TorusGeometry(0.102, 0.027, 4, 7, Math.PI);
-        arch.rotateY(-middle + Math.PI / 2);
-        add(parts, arch, cream, Math.cos(middle) * 0.86, 0.245 + level * 0.29, Math.sin(middle) * 0.59);
-      }
+  // Rome: a chunky oval arena with stepped seats, an arcade all round and the taller wall broken on one side.
+  // Small enough to stand on Italy, so its shapes are few and bold.
+  miniature(42.05, 12.85, 0.02, parts => {
+    const oval = 0.78;
+    const ring = (outline: number[][], mat: THREE.MeshStandardMaterial) => {
+      const geometry = new THREE.LatheGeometry(outline.map(([x, y]) => new THREE.Vector2(x!, y!)), 32);
+      geometry.scale(1, 1, oval);
+      add(parts, geometry, mat);
+    };
+    // The outer wall, then the seats stepping down to the sand.
+    ring([[1.0, 0], [0.98, 0.5], [0.95, 0.56], [0.88, 0.56], [0.86, 0.5]], cream);
+    ring([[0.87, 0.5], [0.76, 0.48], [0.74, 0.36], [0.62, 0.34], [0.60, 0.22], [0.47, 0.20], [0.45, 0.08]], warm);
+    ring([[0.47, 0.09], [0, 0.09]], pale);
+    for (let i = 0; i < 16; i++) {
+      const angle = i / 16 * Math.PI * 2;
+      const x = Math.cos(angle), z = Math.sin(angle) * oval;
+      // Arches pressed into the wall as dark thumb marks.
+      ball(parts, earth, x * 0.985, 0.25, z * 0.985, 0.1, 0.9, 1.5, 0.9);
+      if (i < 3 || i > 12) continue;
+      const next = (i + 1) / 16 * Math.PI * 2;
+      beam(parts, cream, [x * 0.92, 0.5, z * 0.92], [x * 0.92, 0.84, z * 0.92], 0.075);
+      if (i < 12) beam(parts, cream, [x * 0.92, 0.86, z * 0.92], [Math.cos(next) * 0.92, 0.86, Math.sin(next) * oval * 0.92], 0.085);
     }
-  });
+  }, undefined, 0.023);
 
   // Agra: onion dome, four minarets, smaller domes and a terracotta platform.
   miniature(27.1751, 78.0421, 0.030, parts => {
@@ -179,7 +206,7 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
         add(parts, sail, pale, x!, 0.13, z);
       }
     }
-  });
+  }, { lat: -33.8688, lon: 151.2093, bearing: 95, ground: warm, island: true }, 0.035);
 
   // New York harbour: a green robed figure with crown and raised golden torch.
   miniature(40.6892, -74.0445, 0.031, parts => {
@@ -195,15 +222,24 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
       const a = i / 7 * Math.PI * 2;
       beam(parts, green, [Math.cos(a) * 0.07, 1.07, Math.sin(a) * 0.07], [Math.cos(a) * 0.17, 1.14, Math.sin(a) * 0.17], 0.015);
     }
-  });
+  }, { lat: 40.758, lon: -73.9855, bearing: 125, ground: grass, island: true });
 
+  let last = 0;
   return {
     group,
-    /** Distance is the camera's height off the globe, as used by createGlobe. */
-    update(distance: number) {
-      const amount = THREE.MathUtils.smoothstep(distance, 0.62, 1.0);
-      group.visible = amount > 0;
-      for (const model of models) model.root.scale.setScalar(model.size * amount);
+    /** Drops grow as you pull back, so the miniatures beside them step further aside. */
+    update(grown: number) {
+      if (grown === last) return;
+      last = grown;
+      for (const { root, half, aside } of moved) {
+        const up = place(aside.lat, aside.lon).normalize();
+        const east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+        const north = up.clone().cross(east);
+        const bearing = THREE.MathUtils.degToRad(aside.bearing);
+        const way = north.multiplyScalar(Math.cos(bearing)).addScaledVector(east, Math.sin(bearing));
+        const angle = BASE * grown + half;
+        stand(root, up.multiplyScalar(Math.cos(angle)).addScaledVector(way, Math.sin(angle)), aside.island ? ISLAND : LAND);
+      }
     },
   };
 }

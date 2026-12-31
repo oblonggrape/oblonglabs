@@ -420,7 +420,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const foot = up.clone().multiplyScalar(standing(stop));
       masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.setScalar(size)));
       const { progress, arrived } = states[index]!;
-      const y = POLE - (POLE - (art ? 0.023 : 0.016)) * progress;
+      // It comes to rest on the round base, however tall it is.
+      const rest = art ? 0.023 : model ? 0.0055 + 0.015 * (model.userData.half as number) : 0.016;
+      const y = POLE - (POLE - rest) * progress;
       pin.position.copy(foot).addScaledVector(up, y * size);
       pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
       pin.visible = !art && !model && stop !== rigStop;
@@ -542,7 +544,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
-        landmarks?.update(view.distance);
+        landmarks?.update(grown());
         if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }
 
