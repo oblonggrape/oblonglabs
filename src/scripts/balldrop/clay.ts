@@ -131,7 +131,8 @@ export const clayFragment = `
     vec3 blue = mix(vec3(0.045, 0.19, 0.66), clay(seaClay, p * 0.65, px * 0.65, py * 0.65, dir, weight), 0.72);
 
     vec3 ground = clay(landClay, p, px, py, dir, weight) * vec3(1.08, 1.06, 1.8);
-    if (woods > 0.004) ground = mix(ground, clay(forestClay, p, px, py, dir, weight) * vec3(3.4, 2.7, 2.0), woods);
+    // The forest clay is pressed on smaller than the rest, so its puffs read as treetops.
+    if (woods > 0.004) ground = mix(ground, clay(forestClay, p * 1.8, px * 1.8, py * 1.8, dir, weight) * vec3(3.0, 2.4, 1.8), woods);
     if (yellow > 0.004) {
       vec3 dry = clay(dryClay, p, px, py, dir, weight) * vec3(1.1, 1.3, 2.2);
       if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.85 * laid.b);
@@ -209,8 +210,11 @@ function shaded(geometry: THREE.BufferGeometry, shade: (index: number) => number
 // The trees are your pictures of them, stood up facing you.
 const treeVertex = `
   attribute float kind;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade;
   void main() {
+    vRise = position.y;
+    // No two are quite the same shade.
+    vShade = 0.86 + 0.26 * fract(float(gl_InstanceID) * 0.618);
     vWorld = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vOut = normalize(vWorld);
     vec4 at = viewMatrix * vec4(vWorld, 1.0);
@@ -224,23 +228,26 @@ const treeVertex = `
     if (dot(normal, normalize(-at.xyz)) < -0.15) size = 0.0;
     vec2 offset = (vec2(up.y, -up.x) * position.x + up * position.y) * size;
     at.xy += offset;
-    // Brought forward along the line of sight, so the ground behind a tree doesn't cut into it.
-    float rise = max(-dot(normal.xy, offset) / max(normal.z, 0.3), 0.0);
-    at.xyz *= 1.0 - (rise + size * 0.45) / length(at.xyz);
+    // Each one is brought forward along the line of sight as a whole, so the ground doesn't cut into it and
+    // the trees in front of a forest stay in front of the ones behind.
+    float tilt = max(-normal.y, 0.0) / max(normal.z, 0.35);
+    at.xyz *= 1.0 - size * (0.6 + tilt) / length(at.xyz);
     vUv = (vec2(mod(kind, 4.0), 1.0 - floor(kind / 4.0)) + vec2(position.x + 0.5, position.y)) / vec2(4.0, 2.0);
     gl_Position = projectionMatrix * at;
   }`;
 
 const treeFragment = `
   uniform sampler2D sheet;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade;
   ${studio}
   void main() {
     vec4 picture = texture2D(sheet, vUv);
     // A crisp edge however small the tree is.
     float edge = (picture.a - 0.5) / max(fwidth(picture.a), 0.02) + 0.5;
     if (edge < 0.05) discard;
-    gl_FragColor = vec4(shine(picture.rgb / max(picture.a, 0.001), vOut, 1.0), min(edge, 1.0));
+    // Darker down among the trunks, as it is inside a forest.
+    vec3 albedo = picture.rgb / max(picture.a, 0.001) * vShade * mix(0.72, 1.05, smoothstep(0.05, 0.55, vRise));
+    gl_FragColor = vec4(shine(albedo, vOut, 1.0), min(edge, 1.0));
     #include <colorspace_fragment>
   }`;
 
@@ -271,7 +278,7 @@ export interface ClayTiles {
 }
 
 /** How big a tree of size 1 is, in globe radii. */
-const TREE = 0.016;
+const TREE = 0.0135;
 
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
 export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, key: Uniform, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {

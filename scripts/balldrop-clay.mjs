@@ -370,47 +370,47 @@ for (const [size, ...corners] of ranges) {
     }
   }
 }
-// A few kinds of tree, each where it grows. The numbers are their places in PICKS below.
-const [SPRUCE, BIRCH, SEQUOIA, PALM, BAOBAB, KAPOK, CYPRESS, CHERRY] = [0, 1, 2, 3, 4, 5, 6, 7];
-const trees = [];
-const apart = (lat, lng, gap) => trees.every(([y, x]) => Math.hypot((x - lng) * Math.cos(lat * RAD), y - lat) > gap);
+// Trees stand packed together in forests, or not at all. The numbers are their places in PICKS below.
+const [SPRUCE, FIR, HEMLOCK, WILLOW, KAPOK, MAGNOLIA, SEQUOIA, CHERRY] = [0, 1, 2, 3, 4, 5, 6, 7];
+let trees = [];
 const plant = (lat, lng, size, kind) => trees.push([round(lat), round(lng), ground(lat, lng), round(size), kind]);
 /** Tries a spot on each square of a grid `gap` degrees across. */
 function scatter(south, north, gap, place) {
   for (let lat = south; lat < north; lat += gap) {
     const step = gap / Math.cos(lat * RAD);
     for (let lng = -180; lng < 180; lng += step) {
-      const [y, x] = [lat + between(-0.4, 0.4), lng + between(-0.4, 0.4) * step / gap];
+      const [y, x] = [lat + between(-0.4, 0.4) * gap, lng + between(-0.4, 0.4) * step];
       place(y, x, indexOf(y, x));
     }
   }
 }
-// The special ones first: [kind, latitude, longitude, how many, spread in degrees, size].
-const groves = [
-  [SEQUOIA, 37.6, -119.6, 5, 1.6, 1.35],
-  [CHERRY, 35.2, 135.6, 3, 1.4, 1], [CHERRY, 36.4, 139.4, 3, 1.1, 1], [CHERRY, 36.6, 128.2, 2, 1, 1],
-  [BAOBAB, -19.5, 46.3, 5, 2.5, 1.2], [BAOBAB, -13, 33, 4, 4, 1.2], [BAOBAB, -20, 23, 4, 4, 1.2], [BAOBAB, 12.5, 3, 4, 6, 1.1], [BAOBAB, -17, 126, 3, 3, 1.1],
-  [CYPRESS, 43.3, 11.2, 3, 1.2, 1], [CYPRESS, 40.8, 15.5, 2, 1.2, 1], [CYPRESS, 39.6, 22, 2, 1.2, 1], [CYPRESS, 39.5, -3, 4, 2.5, 1], [CYPRESS, 38.5, 30, 3, 3, 1], [CYPRESS, 44, 5, 2, 1.2, 1],
-];
-for (const [kind, lat, lng, count, spread, size] of groves) {
-  for (let tries = 0, planted = 0; planted < count && tries < 80; tries++) {
-    const [y, x] = [lat + between(-spread, spread), lng + between(-spread, spread) / Math.cos(lat * RAD)];
-    if (coast[indexOf(y, x)] < 3 || !clear(y, x, 0.9) || !apart(y, x, 0.8)) continue;
-    plant(y, x, size * between(0.85, 1.15), kind);
-    planted++;
+// Two stands of special ones: [kind, latitude, longitude, how far across in degrees, size].
+const groves = [[SEQUOIA, 38, -119.8, 1.7, 1.2], [CHERRY, 35.4, 136, 1.6, 0.95], [CHERRY, 36.6, 139.2, 1.3, 0.95]];
+scatter(-55, 70, 0.46, (y, x, i) => {
+  if (coast[i] < 4 || water[i] > 0 || !clear(y, x, 0.9)) return;
+  const [column, row] = [i % W, Math.floor(i / W)];
+  const grove = groves.find(([, lat, lng, across]) => Math.hypot((x - lng) * Math.cos(lat * RAD), y - lat) < across + bumps(column, row, 60) * 1.2);
+  if (grove) {
+    plant(y, x, grove[4] * between(0.85, 1.15), grove[0]);
+    return;
   }
-}
-// Forests: spruce in the north, broad leaves in the middle, rainforest giants near the equator.
-scatter(-55, 70, 1.5, (y, x, i) => {
-  if (forest[i] < 0.55 || coast[i] < 6 || hills[i] > 0.2 || desert[i] > 0.15 || water[i] > 0 || random() > 0.75) return;
-  if (!clear(y, x, 0.9) || !apart(y, x, 0.9)) return;
-  const kind = Math.abs(y) > 45 ? SPRUCE : Math.abs(y) < 23 ? KAPOK : random() < 0.35 ? SPRUCE : BIRCH;
-  plant(y, x, between(0.8, 1.15), kind);
+  // The thick of each forest only, with a few glades in it.
+  if (forest[i] < 0.62 || hills[i] > 0.2 || desert[i] > 0.15) return;
+  if (bumps(column, row, 34, 11) < -0.17) return;
+  const pick = random();
+  const kind = Math.abs(y) < 23 ? (pick < 0.55 ? MAGNOLIA : pick < 0.9 ? WILLOW : KAPOK)
+    : Math.abs(y) > 45 ? (pick < 0.65 ? SPRUCE : FIR)
+    : pick < 0.4 ? HEMLOCK : pick < 0.7 ? FIR : pick < 0.85 ? SPRUCE : WILLOW;
+  plant(y, x, between(0.8, 1.2), kind);
 });
-// Palms along warm coasts.
-scatter(-24, 27, 2.4, (y, x, i) => {
-  if (coast[i] < 4 || coast[i] > 14 || hills[i] > 0.1 || water[i] > 0 || random() > 0.4) return;
-  if (clear(y, x, 0.9) && apart(y, x, 1.1)) plant(y, x, between(0.8, 1.1), PALM);
+// Anything left standing nearly alone comes out.
+const crowd = new Map();
+const square = ([lat, lng], dy = 0, dx = 0) => `${Math.floor(lat) + dy},${Math.floor(lng * Math.cos(Math.floor(lat) * RAD)) + dx}`;
+for (const tree of trees) crowd.set(square(tree), (crowd.get(square(tree)) ?? 0) + 1);
+trees = trees.filter(tree => {
+  let near = 0;
+  for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) near += crowd.get(square(tree, dy, dx)) ?? 0;
+  return near >= 14;
 });
 const feet = Object.fromEntries(stops.map(stop => [stop.id, ground(stop.lat, stop.lon)]));
 await writeFile(`${folder}clay-props.json`, JSON.stringify({ peaks, trees, feet }));
@@ -422,12 +422,12 @@ const TILES = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest',
 // Which tree is taken from which sheet, counting along its rows.
 const PICKS = [
   ['01_adirondack_species', 1], // red spruce
-  ['01_adirondack_species', 4], // paper birch
-  ['02_western_north_america', 0], // giant sequoia
-  ['03_tropical_species', 0], // coconut palm
-  ['03_tropical_species', 2], // baobab
+  ['01_adirondack_species', 2], // balsam fir
+  ['01_adirondack_species', 5], // eastern hemlock
+  ['04_world_species', 0], // weeping willow
   ['03_tropical_species', 3], // kapok
-  ['04_world_species', 4], // Italian cypress
+  ['05_flowering_species', 4], // southern magnolia
+  ['02_western_north_america', 0], // giant sequoia
   ['05_flowering_species', 0], // cherry blossom
 ];
 const CELL = 256;
