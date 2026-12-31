@@ -1,7 +1,7 @@
 // The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
 import type { Stop } from '../../data/balldrop';
-import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, type ClayProps } from './clay';
+import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, type ClayProps, type ClayTiles } from './clay';
 
 const RAD = Math.PI / 180;
 const POLE = 0.09;
@@ -69,7 +69,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   // Imagery: a small pair first so there is something to see, then the sharp pair.
   const uniforms = {
     dayMap: { value: new THREE.Texture() }, nightMap: { value: new THREE.Texture() }, sun: { value: new THREE.Vector3(1, 0, 0) },
-    shapeMap: { value: new THREE.Texture() }, colorMap: { value: new THREE.Texture() }, smearNormal: { value: new THREE.Texture() },
+    shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
+    seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
+    rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
   };
   const loader = new THREE.TextureLoader();
@@ -266,22 +268,26 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   }
 
   function loadClay() {
+    const tileNames = ['sea', 'land', 'dry', 'rock', 'snow'] as const;
     clayLoading ??= Promise.all([
-      ...['clay-shape.webp', 'clay-color.webp', 'smear-normal.jpg'].map(name => loader.loadAsync(`${base}${name}`)),
-      fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json(); }),
-    ] as const).then(loaded => {
-      const [shape, colour, smear, data] = loaded as unknown as [THREE.Texture, THREE.Texture, THREE.Texture, ClayProps];
-      for (const texture of [shape, colour, smear]) {
-        // The maps wrap east to west; the scanned surface repeats both ways.
+      Promise.all(['clay-shape.webp', 'clay-mix.webp', ...tileNames.map(name => `clay-${name}.jpg`)].map(name => loader.loadAsync(`${base}${name}`))),
+      fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json() as Promise<ClayProps>; }),
+    ]).then(([[shape, laid, ...pictures], data]) => {
+      for (const texture of [shape!, laid!, ...pictures]) {
+        // The maps wrap east to west; the clay tiles repeat both ways.
         texture.wrapS = THREE.RepeatWrapping;
         texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
       }
-      smear.wrapT = THREE.RepeatWrapping;
-      colour.colorSpace = THREE.SRGBColorSpace;
-      uniforms.shapeMap.value = shape;
-      uniforms.colorMap.value = colour;
-      uniforms.smearNormal.value = smear;
-      for (const { clay } of pinLooks) clay.normalMap = smear;
+      for (const picture of pictures) {
+        picture.wrapT = THREE.RepeatWrapping;
+        picture.colorSpace = THREE.SRGBColorSpace;
+      }
+      const tiles = Object.fromEntries(tileNames.map((name, i) => [name, pictures[i]!])) as unknown as ClayTiles;
+      uniforms.shapeMap.value = shape!;
+      uniforms.mixMap.value = laid!;
+      for (const name of tileNames) uniforms[`${name}Clay`].value = tiles[name];
+      // The pins, pole and ball are rolled from the pale clay, tinted.
+      for (const { clay } of pinLooks) clay.map = tiles.snow;
       feet = data.feet;
 
       // A cube blown up into a ball, so the clay is as detailed at the poles as anywhere. Phones get fewer corners.
@@ -297,7 +303,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       geometry.deleteAttribute('uv');
       geometry.computeBoundingSphere();
       clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: clayFragment }));
-      props = createProps(data, uniforms.key, onGlobe);
+      props = createProps(data, tiles, uniforms.key, onGlobe);
       backdrop = createBackdrop();
       backdrop.mesh.visible = clayEarth.visible = props.visible = false;
       camera.add(backdrop.mesh);
@@ -321,7 +327,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     cord.visible = clay;
     cord.scale.setScalar(1.022);
     for (const material of [ballMaterial, pole.material, cord.material]) {
-      material.normalMap = clay ? uniforms.smearNormal.value : null;
+      material.map = clay ? uniforms.snowClay.value : null;
       material.needsUpdate = true;
     }
     pins.forEach((pin, index) => {

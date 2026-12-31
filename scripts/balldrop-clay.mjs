@@ -1,9 +1,9 @@
-// Models the clay globe from the NASA day map: how thick the clay is everywhere, what colour it is,
+// Models the clay globe from the NASA day map: how thick the clay is everywhere, which clay goes where,
 // and where the little mountains and trees stand.
-// Usage: node scripts/balldrop-clay.mjs [folder of scanned clay]
+// Usage: node scripts/balldrop-clay.mjs [folder of clay tiles]
 //
-// The scan is ambientCG's Clay006 (1K JPG, CC0, https://ambientcg.com), unzipped into a folder of its
-// own name. Leave the folder out to keep the surface texture as it is.
+// The folder holds square, repeating pictures of coloured clay named sea, land, dry, rock and snow (.png).
+// Leave it out to keep the ones the page already has.
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -326,67 +326,25 @@ console.log('Shaped the clay');
 
 // ---- Colour ----------------------------------------------------------------------------------------
 
-/** A quick average over a square, for the shade that collects in creases. */
-function soften(field, radius) {
-  const pass = (from, to, length, lines, step, stride, wrap) => {
-    for (let line = 0; line < lines; line++) {
-      const start = line * stride;
-      const read = k => from[start + (wrap ? ((k % length) + length) % length : clamp(k, 0, length - 1)) * step];
-      let sum = 0;
-      for (let k = -radius; k <= radius; k++) sum += read(k);
-      for (let k = 0; k < length; k++) {
-        to[start + k * step] = sum / (2 * radius + 1);
-        sum += read(k + radius + 1) - read(k - radius);
-      }
-    }
-  };
-  const across = new Float32Array(W * H);
-  const out = new Float32Array(W * H);
-  pass(field, across, W, H, 1, W, true);
-  pass(across, out, H, W, W, 1, false);
-  return out;
-}
-const around_ = soften(height, 6);
-
-const hex = value => [value >> 16, (value >> 8) & 255, value & 255];
-const lime = hex(0x97c43a);
-const meadow = hex(0x7db436);
-const woodland = hex(0x4f9a30);
-const straw = hex(0xc6cc43);
-const sand = hex(0xf4c249);
-const ochre = hex(0xe8a743);
-const brown = hex(0xb47c4a);
-const cream = hex(0xf0e8d8);
-const river = hex(0x2f7fce);
-
-const paint = Buffer.alloc(W * H * 3);
+const mix = Buffer.alloc(W * H * 4);
 const shape = Buffer.alloc(W * H * 3);
-for (let y = 0; y < H; y++) {
-  for (let x = 0; x < W; x++) {
-    const i = y * W + x;
-    const colour = [...lime];
-    const blend = (to, amount) => { for (let c = 0; c < 3; c++) colour[c] += (to[c] - colour[c]) * amount; };
-    blend(meadow, clamp(0.5 + bumps(x, y, 12, 4) * 2.5));
-    blend(woodland, smooth(0.25, 0.7, forest[i]) * 0.9);
-    blend(straw, smooth(0.04, 0.22, desert[i]));
-    blend(sand, smooth(0.3, 0.44, desert[i]));
-    blend(ochre, smooth(0.72, 0.86, desert[i]));
-    blend(straw, smooth(0.02, 0.14, hills[i]) * 0.8);
-    blend(ochre, smooth(0.2, 0.32, hills[i]));
-    blend(brown, smooth(0.45, 0.58, hills[i]));
-    blend(river, water[i] * (1 - ice[i]));
-    blend(cream, ice[i]);
-    const shade = (1 + bumps(x, y, 32, 6) * 0.14 + bumps(x, y, 120, 2) * 0.09) * (1 - clamp((around_[i] - height[i]) / 0.004) * 0.3);
-    for (let c = 0; c < 3; c++) paint[i * 3 + c] = clamp(colour[c] * shade, 0, 255);
-    shape[i * 3] = clamp(Math.round((height[i] - LOW) / SPAN * 255), 0, 255);
-    shape[i * 3 + 1] = clamp(Math.round(128 + coast[i] * 16), 0, 255);
-    shape[i * 3 + 2] = Math.round(patch[i] * 255);
-  }
+for (let i = 0; i < W * H; i++) {
+  // How much of each clay lies here; green is what shows through.
+  const yellow = Math.max(0.5 * smooth(0.04, 0.22, desert[i]), smooth(0.3, 0.44, desert[i]),
+    0.45 * smooth(0.02, 0.14, hills[i]), smooth(0.2, 0.32, hills[i]));
+  const woods = smooth(0.25, 0.7, forest[i]) * 0.9 * (1 - yellow);
+  mix[i * 4] = clamp(Math.round(128 + yellow * 127 - woods * 127), 0, 255);
+  mix[i * 4 + 1] = Math.round(smooth(0.45, 0.58, hills[i]) * 255);
+  mix[i * 4 + 2] = Math.round(Math.max(smooth(0.72, 0.86, desert[i]), 0.7 * smooth(0.2, 0.32, hills[i])) * 255);
+  mix[i * 4 + 3] = Math.round((1 - ice[i]) * 255);
+  shape[i * 3] = clamp(Math.round((height[i] - LOW) / SPAN * 255), 0, 255);
+  shape[i * 3 + 1] = clamp(Math.round(128 + coast[i] * 16), 0, 255);
+  // Rivers on land, the lighter swirls at sea.
+  shape[i * 3 + 2] = Math.round((land[i] ? water[i] : patch[i]) * 255);
 }
-const raw = { width: W, height: H, channels: 3 };
-await sharp(shape, { raw }).webp({ lossless: true, effort: 5 }).toFile(`${folder}clay-shape.webp`);
-await sharp(paint, { raw }).webp({ quality: 88, effort: 5 }).toFile(`${folder}clay-color.webp`);
-console.log('Wrote clay-shape.webp and clay-color.webp');
+await sharp(shape, { raw: { width: W, height: H, channels: 3 } }).webp({ lossless: true, effort: 5 }).toFile(`${folder}clay-shape.webp`);
+await sharp(mix, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 90, effort: 5 }).toFile(`${folder}clay-mix.webp`);
+console.log('Wrote clay-shape.webp and clay-mix.webp');
 
 // ---- The little pieces that stand on top -----------------------------------------------------------
 
@@ -423,8 +381,25 @@ const feet = Object.fromEntries(stops.map(stop => [stop.id, ground(stop.lat, sto
 await writeFile(`${folder}clay-props.json`, JSON.stringify({ peaks, trees, feet }));
 console.log(`Wrote clay-props.json: ${peaks.length} peaks, ${trees.length} trees`);
 
-const scans = process.argv[2];
-if (scans) {
-  await sharp(`${scans}/Clay006/Clay006_1K-JPG_NormalGL.jpg`).jpeg({ quality: 84, mozjpeg: true }).toFile(`${folder}smear-normal.jpg`);
-  console.log('Wrote smear-normal.jpg');
+const tiles = process.argv[2];
+if (tiles) {
+  for (const name of ['sea', 'land', 'dry', 'rock', 'snow']) {
+    const size = 1024;
+    let pixels = await sharp(`${tiles}/${name}.png`).resize(size, size).removeAlpha().raw().toBuffer();
+    // Cross-fade each pair of edges with the picture shifted by half, so the repeats leave no line.
+    for (const [dx, dy] of [[size / 2, 0], [0, size / 2]]) {
+      const out = Buffer.alloc(pixels.length);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const edge = smooth(0.3, 0.5, Math.abs((dx ? x : y) / (size - 1) - 0.5));
+          const here = (y * size + x) * 3;
+          const there = (((y + dy) % size) * size + ((x + dx) % size)) * 3;
+          for (let c = 0; c < 3; c++) out[here + c] = Math.round(pixels[here + c] * (1 - edge) + pixels[there + c] * edge);
+        }
+      }
+      pixels = out;
+    }
+    await sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 80, mozjpeg: true }).toFile(`${folder}clay-${name}.jpg`);
+  }
+  console.log('Wrote the five clay tiles');
 }
