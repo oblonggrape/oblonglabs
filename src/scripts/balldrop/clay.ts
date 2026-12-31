@@ -1,15 +1,14 @@
 // The modelling-clay look: a raised clay globe with little mountains and trees, on a plain studio backdrop.
 // scripts/balldrop-clay.mjs makes its maps.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** How far clay land stands above the sea, as a share of the globe's radius. */
 export const CLAY_GROUND = 0.012;
 
 export interface ClayProps {
-  /** Latitude, longitude, distance from the centre, size, and whether it has snow. */
-  peaks: [number, number, number, number, number][];
-  /** Latitude, longitude, distance from the centre, size, and 0 for a pine or 1 for a leafy tree. */
+  /** Latitude, longitude, distance from the centre, size, whether it has snow, and whether it is grey stone. */
+  peaks: [number, number, number, number, number, number][];
+  /** Latitude, longitude, distance from the centre, size, and which tree on the sheet. */
   trees: [number, number, number, number, number][];
   /** How far from the centre the ground is under each stop. */
   feet: Record<string, number>;
@@ -65,6 +64,7 @@ const pressed = `
 export const clayFragment = `
   uniform sampler2D shapeMap; uniform sampler2D mixMap;
   uniform sampler2D seaClay; uniform sampler2D landClay; uniform sampler2D dryClay; uniform sampler2D rockClay; uniform sampler2D snowClay;
+  uniform sampler2D coastClay; uniform sampler2D forestClay; uniform sampler2D sandClay; uniform sampler2D glacialClay;
   uniform vec3 boil;
   varying vec3 vWorld;
   ${common}
@@ -130,18 +130,29 @@ export const clayFragment = `
     // The sea is one broad sheet: bigger strokes than on land, and calmer.
     vec3 blue = mix(vec3(0.045, 0.19, 0.66), clay(seaClay, p * 0.65, px * 0.65, py * 0.65, dir, weight), 0.72);
 
-    vec3 ground = clay(landClay, p, px, py, dir, weight) * vec3(1.08, 1.06, 1.8) * mix(vec3(1.0), vec3(0.45, 0.62, 0.55), woods);
+    vec3 ground = clay(landClay, p, px, py, dir, weight) * vec3(1.08, 1.06, 1.8);
+    if (woods > 0.004) ground = mix(ground, clay(forestClay, p, px, py, dir, weight) * vec3(3.4, 2.7, 2.0), woods);
     if (yellow > 0.004) {
-      vec3 sand = clay(dryClay, p, px, py, dir, weight) * mix(vec3(1.1, 1.4, 2.6), vec3(0.97, 0.93, 1.2), laid.b);
-      ground = mix(ground, sand, yellow);
+      vec3 dry = clay(dryClay, p, px, py, dir, weight) * vec3(1.1, 1.3, 2.2);
+      if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.85 * laid.b);
+      ground = mix(ground, dry, yellow);
     }
     if (laid.g > 0.004) ground = mix(ground, clay(rockClay, p, px, py, dir, weight), laid.g);
     ground = mix(ground, blue * 0.92, shape.b);
-    if (ice > 0.004) ground = mix(ground, clay(snowClay, p, px, py, dir, weight), ice);
+    if (ice > 0.004) {
+      vec3 frost = clay(snowClay, p, px, py, dir, weight);
+      // Blue where the ice meets the water.
+      float rim = 1.0 - smoothstep(1.0, 7.0, inland);
+      if (rim > 0.004) frost = mix(frost, clay(glacialClay, p, px, py, dir, weight), rim);
+      ground = mix(ground, frost, ice);
+    }
 
     vec3 sea = blue * mix(vec3(0.82), vec3(1.5, 1.35, 1.12), shape.b);
+    // Turquoise in the shallows.
+    float shallow = smoothstep(-7.0, -1.5, inland) * (1.0 - land * land);
+    if (shallow > 0.004) sea = mix(sea, clay(coastClay, p, px, py, dir, weight), 0.62 * shallow);
     // The slab presses a crease into the sea where they meet.
-    sea *= mix(0.62, 1.0, smoothstep(0.0, 6.0, -inland));
+    sea *= mix(0.7, 1.0, smoothstep(0.0, 4.0, -inland));
     vec3 color = mix(sea, ground, land);
     // Shade collects in the creases, where the clay is lower than what surrounds it.
     float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
@@ -195,25 +206,43 @@ function shaded(geometry: THREE.BufferGeometry, shade: (index: number) => number
   return geometry;
 }
 
-/** A little tree of two pinched cones, the lower one with a scalloped skirt. */
-function pine() {
-  const outline = [[0.001, 0], [0.82, 0.03], [1.04, 0.28], [0.88, 0.6], [0.42, 0.8], [0.68, 0.93], [0.46, 1.27], [0.2, 1.68], [0.001, 1.82]];
-  const geometry = new THREE.LatheGeometry(outline.map(([radius, up]) => new THREE.Vector2(radius, up)), 12);
-  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const swell = position.getY(i) < 0.65 ? 1 + 0.16 * Math.cos(Math.atan2(x, z) * 4) : 1;
-    position.setXYZ(i, x * swell, position.getY(i), z * swell);
-  }
-  geometry.computeVertexNormals();
-  return shaded(geometry);
-}
+// The trees are your pictures of them, stood up facing you.
+const treeVertex = `
+  attribute float kind;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut;
+  void main() {
+    vWorld = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vOut = normalize(vWorld);
+    vec4 at = viewMatrix * vec4(vWorld, 1.0);
+    vec3 normal = normalize(mat3(viewMatrix) * vOut);
+    // Upright on the screen near the middle of the globe, leaning out with the curve towards its edge.
+    vec2 up = normal.xy + vec2(0.0, 1.6 * max(normal.z, 0.0));
+    float stand = length(up);
+    up /= max(stand, 0.001);
+    float size = length(instanceMatrix[0].xyz) * smoothstep(0.0, 0.35, stand);
+    // The far side of the world keeps its trees to itself.
+    if (dot(normal, normalize(-at.xyz)) < -0.15) size = 0.0;
+    vec2 offset = (vec2(up.y, -up.x) * position.x + up * position.y) * size;
+    at.xy += offset;
+    // Brought forward along the line of sight, so the ground behind a tree doesn't cut into it.
+    float rise = max(-dot(normal.xy, offset) / max(normal.z, 0.3), 0.0);
+    at.xyz *= 1.0 - (rise + size * 0.45) / length(at.xyz);
+    vUv = (vec2(mod(kind, 4.0), 1.0 - floor(kind / 4.0)) + vec2(position.x + 0.5, position.y)) / vec2(4.0, 2.0);
+    gl_Position = projectionMatrix * at;
+  }`;
 
-function leafy() {
-  const puffs = [[0, 0.85, 0, 0.95], [0.75, 0.55, 0.2, 0.7], [-0.6, 0.5, -0.45, 0.65]] as const;
-  return shaded(mergeGeometries(puffs.map(([x, y, z, radius]) => new THREE.IcosahedronGeometry(radius, 1).translate(x, y, z)))!);
-}
+const treeFragment = `
+  uniform sampler2D sheet;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut;
+  ${studio}
+  void main() {
+    vec4 picture = texture2D(sheet, vUv);
+    // A crisp edge however small the tree is.
+    float edge = (picture.a - 0.5) / max(fwidth(picture.a), 0.02) + 0.5;
+    if (edge < 0.05) discard;
+    gl_FragColor = vec4(shine(picture.rgb / max(picture.a, 0.001), vOut, 1.0), min(edge, 1.0));
+    #include <colorspace_fragment>
+  }`;
 
 /** A mound drawn up into a peak, with fat ridges twisting down to a spreading foot. */
 function mountain() {
@@ -238,34 +267,53 @@ function mountain() {
 
 export interface ClayTiles {
   sea: THREE.Texture; land: THREE.Texture; dry: THREE.Texture; rock: THREE.Texture; snow: THREE.Texture;
+  coast: THREE.Texture; slate: THREE.Texture; forest: THREE.Texture; sand: THREE.Texture; glacial: THREE.Texture;
 }
 
+/** How big a tree of size 1 is, in globe radii. */
+const TREE = 0.016;
+
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
-export function createProps(data: ClayProps, tiles: ClayTiles, key: Uniform, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
+export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, key: Uniform, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
   const group = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
-  const add = (geometry: THREE.BufferGeometry, body: THREE.Texture, tint: number[], snowLine: number, list: ClayProps['peaks'], wide: number, tall: number, sink: number) => {
+  const matrix = new THREE.Matrix4();
+  const turn = new THREE.Quaternion();
+  const spin = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  const rock = mountain();
+  const range = (body: THREE.Texture, tint: number, snow: number, grey: number) => {
+    const list = data.peaks.filter(peak => peak[4] === snow && peak[5] === grey);
     const material = new THREE.ShaderMaterial({
-      uniforms: { key, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snowLine }, tint: { value: new THREE.Vector3(...tint) } },
+      uniforms: { key, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snow ? 1.02 : 9 }, tint: { value: new THREE.Vector3(tint, tint, tint) } },
       vertexShader: propVertex, fragmentShader: propFragment, vertexColors: true,
     });
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
-    const matrix = new THREE.Matrix4();
-    const turn = new THREE.Quaternion();
-    const spin = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
+    const mesh = new THREE.InstancedMesh(rock, material, list.length);
+    const [wide, tall] = snow ? [0.019, 0.022] : [0.018, 0.018];
     list.forEach(([lat, lon, radius, size], i) => {
       turn.setFromUnitVectors(up, place(lat, lon, 1)).multiply(spin.setFromAxisAngle(up, i * 2.4));
-      mesh.setMatrixAt(i, matrix.compose(place(lat, lon, radius - sink), turn, scale.set(wide * size, tall * size, wide * size)));
+      mesh.setMatrixAt(i, matrix.compose(place(lat, lon, radius - 0.0045), turn, scale.set(wide * size, tall * size, wide * size)));
     });
     group.add(mesh);
   };
-  const rock = mountain();
-  add(rock, tiles.rock, [1, 1, 1], 1.02, data.peaks.filter(peak => peak[4]), 0.019, 0.022, 0.0045);
-  add(rock, tiles.rock, [1, 1, 1], 9, data.peaks.filter(peak => !peak[4]), 0.018, 0.018, 0.0045);
-  // The same green clay as the land, mixed darker.
-  add(pine(), tiles.land, [0.2, 0.34, 1.4], 9, data.trees.filter(tree => !tree[4]), 0.0044, 0.0048, 0.0008);
-  add(leafy(), tiles.land, [0.26, 0.42, 1.4], 9, data.trees.filter(tree => tree[4]), 0.0036, 0.0036, 0.0006);
+  for (const snow of [1, 0]) {
+    range(tiles.rock, 1, snow, 0);
+    range(tiles.slate, 1.5, snow, 1);
+  }
+
+  const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  card.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(data.trees.map(tree => tree[4])), 1));
+  const trees = new THREE.InstancedMesh(card, new THREE.ShaderMaterial({
+    uniforms: { key, sheet: { value: sheet } }, vertexShader: treeVertex, fragmentShader: treeFragment, alphaToCoverage: true,
+  }), data.trees.length);
+  turn.identity();
+  data.trees.forEach(([lat, lon, radius, size], i) => {
+    trees.setMatrixAt(i, matrix.compose(place(lat, lon, radius - 0.0004), turn, scale.setScalar(TREE * size)));
+  });
+  // They are drawn wider than the flat cards three.js would measure.
+  trees.frustumCulled = false;
+  group.add(trees);
   return group;
 }
 

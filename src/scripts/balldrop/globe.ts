@@ -72,6 +72,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
+    coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
+    sandClay: { value: new THREE.Texture() }, glacialClay: { value: new THREE.Texture() },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
   };
   const loader = new THREE.TextureLoader();
@@ -268,11 +270,16 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   }
 
   function loadClay() {
-    const tileNames = ['sea', 'land', 'dry', 'rock', 'snow'] as const;
+    const tileNames = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest', 'sand', 'glacial'] as const;
     clayLoading ??= Promise.all([
       Promise.all(['clay-shape.webp', 'clay-mix.webp', ...tileNames.map(name => `clay-${name}.jpg`)].map(name => loader.loadAsync(`${base}${name}`))),
       fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json() as Promise<ClayProps>; }),
-    ]).then(([[shape, laid, ...pictures], data]) => {
+      loader.loadAsync(`${base}clay-trees.webp`),
+    ]).then(([[shape, laid, ...pictures], data, sheet]) => {
+      sheet.colorSpace = THREE.SRGBColorSpace;
+      // Blended with their see-through surroundings, the trees keep no white or black rim.
+      sheet.premultiplyAlpha = true;
+      sheet.anisotropy = renderer.capabilities.getMaxAnisotropy();
       for (const texture of [shape!, laid!, ...pictures]) {
         // The maps wrap east to west; the clay tiles repeat both ways.
         texture.wrapS = THREE.RepeatWrapping;
@@ -303,7 +310,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       geometry.deleteAttribute('uv');
       geometry.computeBoundingSphere();
       clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: clayFragment }));
-      props = createProps(data, tiles, uniforms.key, onGlobe);
+      props = createProps(data, tiles, sheet, uniforms.key, onGlobe);
       backdrop = createBackdrop();
       backdrop.mesh.visible = clayEarth.visible = props.visible = false;
       camera.add(backdrop.mesh);

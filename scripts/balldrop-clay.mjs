@@ -1,9 +1,9 @@
 // Models the clay globe from the NASA day map: how thick the clay is everywhere, which clay goes where,
 // and where the little mountains and trees stand.
-// Usage: node scripts/balldrop-clay.mjs [folder of clay tiles]
+// Usage: node scripts/balldrop-clay.mjs [folder of clay art]
 //
-// The folder holds square, repeating pictures of coloured clay named sea, land, dry, rock and snow (.png).
-// Leave it out to keep the ones the page already has.
+// The folder holds tiles/, square repeating pictures of coloured clay (TILES below, .png), and trees/, the
+// sheets of six clay trees on white paper. Leave it out to keep the ones the page already has.
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -334,8 +334,9 @@ for (let i = 0; i < W * H; i++) {
     0.45 * smooth(0.02, 0.14, hills[i]), smooth(0.2, 0.32, hills[i]));
   const woods = smooth(0.25, 0.7, forest[i]) * 0.9 * (1 - yellow);
   mix[i * 4] = clamp(Math.round(128 + yellow * 127 - woods * 127), 0, 255);
-  mix[i * 4 + 1] = Math.round(smooth(0.45, 0.58, hills[i]) * 255);
-  mix[i * 4 + 2] = Math.round(Math.max(smooth(0.72, 0.86, desert[i]), 0.7 * smooth(0.2, 0.32, hills[i])) * 255);
+  // Brown rock in the mountains and a little of it on their skirts, pale sand in the heart of the deserts.
+  mix[i * 4 + 1] = Math.round(Math.max(smooth(0.45, 0.58, hills[i]), 0.4 * smooth(0.2, 0.34, hills[i])) * 255);
+  mix[i * 4 + 2] = Math.round(smooth(0.62, 0.85, desert[i]) * 255);
   mix[i * 4 + 3] = Math.round((1 - ice[i]) * 255);
   shape[i * 3] = clamp(Math.round((height[i] - LOW) / SPAN * 255), 0, 255);
   shape[i * 3 + 1] = clamp(Math.round(128 + coast[i] * 16), 0, 255);
@@ -352,8 +353,11 @@ const round = value => Math.round(value * 1e5) / 1e5;
 const ground = (lat, lng) => round(1 + height[indexOf(lat, lng)]);
 const clear = (lat, lng, gap) => stops.every(stop => Math.hypot((stop.lon - lng) * Math.cos(lat * RAD), stop.lat - lat) > gap);
 
+// Ranges of grey stone rather than brown, named by where they start.
+const grey = new Set(['62,-150', '44.3,7', '42.8,-1', '60.5,8', '49.2,20', '43.5,41', '35.6,137.8', '-45.5,168']);
 const peaks = [];
 for (const [size, ...corners] of ranges) {
+  const stone = grey.has(String(corners[0])) ? 1 : 0;
   for (const point of walk(corners, 1.5 + size * 1.1)) {
     const along = Math.hypot(point.east, point.north) || 1;
     const rows = size >= 0.75 ? [0, between(0.7, 1.3) * (random() < 0.5 ? -1 : 1)] : [0];
@@ -362,44 +366,171 @@ for (const [size, ...corners] of ranges) {
       const lng = point.lon + (point.north / along) * aside / Math.max(0.3, Math.cos(point.lat * RAD)) + between(-0.3, 0.3);
       if (!land[indexOf(lat, lng)] || !clear(lat, lng, 1.3)) continue;
       const big = size * between(0.8, 1.15) * (row ? 0.65 : 1);
-      peaks.push([round(lat), round(lng), ground(lat, lng), round(big), big > 0.62 ? 1 : 0]);
+      peaks.push([round(lat), round(lng), ground(lat, lng), round(big), big > 0.62 ? 1 : 0, stone]);
     }
   }
 }
+// A few kinds of tree, each where it grows. The numbers are their places in PICKS below.
+const [SPRUCE, BIRCH, SEQUOIA, PALM, BAOBAB, KAPOK, CYPRESS, CHERRY] = [0, 1, 2, 3, 4, 5, 6, 7];
 const trees = [];
-for (let lat = -55; lat < 70; lat += 0.95) {
-  const step = 0.95 / Math.cos(lat * RAD);
-  for (let lng = -180; lng < 180; lng += step) {
-    const [y, x] = [lat + between(-0.4, 0.4), lng + between(-0.4, 0.4) * step / 0.95];
-    const i = indexOf(y, x);
-    if (forest[i] < 0.55 || coast[i] < 6 || hills[i] > 0.2 || desert[i] > 0.15 || water[i] > 0 || random() > 0.8) continue;
-    if (!clear(y, x, 0.9)) continue;
-    trees.push([round(y), round(x), ground(y, x), round(between(0.75, 1.25)), Math.abs(y) > 40 ? 0 : 1]);
+const apart = (lat, lng, gap) => trees.every(([y, x]) => Math.hypot((x - lng) * Math.cos(lat * RAD), y - lat) > gap);
+const plant = (lat, lng, size, kind) => trees.push([round(lat), round(lng), ground(lat, lng), round(size), kind]);
+/** Tries a spot on each square of a grid `gap` degrees across. */
+function scatter(south, north, gap, place) {
+  for (let lat = south; lat < north; lat += gap) {
+    const step = gap / Math.cos(lat * RAD);
+    for (let lng = -180; lng < 180; lng += step) {
+      const [y, x] = [lat + between(-0.4, 0.4), lng + between(-0.4, 0.4) * step / gap];
+      place(y, x, indexOf(y, x));
+    }
   }
 }
+// The special ones first: [kind, latitude, longitude, how many, spread in degrees, size].
+const groves = [
+  [SEQUOIA, 37.6, -119.6, 5, 1.6, 1.35],
+  [CHERRY, 35.2, 135.6, 3, 1.4, 1], [CHERRY, 36.4, 139.4, 3, 1.1, 1], [CHERRY, 36.6, 128.2, 2, 1, 1],
+  [BAOBAB, -19.5, 46.3, 5, 2.5, 1.2], [BAOBAB, -13, 33, 4, 4, 1.2], [BAOBAB, -20, 23, 4, 4, 1.2], [BAOBAB, 12.5, 3, 4, 6, 1.1], [BAOBAB, -17, 126, 3, 3, 1.1],
+  [CYPRESS, 43.3, 11.2, 3, 1.2, 1], [CYPRESS, 40.8, 15.5, 2, 1.2, 1], [CYPRESS, 39.6, 22, 2, 1.2, 1], [CYPRESS, 39.5, -3, 4, 2.5, 1], [CYPRESS, 38.5, 30, 3, 3, 1], [CYPRESS, 44, 5, 2, 1.2, 1],
+];
+for (const [kind, lat, lng, count, spread, size] of groves) {
+  for (let tries = 0, planted = 0; planted < count && tries < 80; tries++) {
+    const [y, x] = [lat + between(-spread, spread), lng + between(-spread, spread) / Math.cos(lat * RAD)];
+    if (coast[indexOf(y, x)] < 3 || !clear(y, x, 0.9) || !apart(y, x, 0.8)) continue;
+    plant(y, x, size * between(0.85, 1.15), kind);
+    planted++;
+  }
+}
+// Forests: spruce in the north, broad leaves in the middle, rainforest giants near the equator.
+scatter(-55, 70, 1.5, (y, x, i) => {
+  if (forest[i] < 0.55 || coast[i] < 6 || hills[i] > 0.2 || desert[i] > 0.15 || water[i] > 0 || random() > 0.75) return;
+  if (!clear(y, x, 0.9) || !apart(y, x, 0.9)) return;
+  const kind = Math.abs(y) > 45 ? SPRUCE : Math.abs(y) < 23 ? KAPOK : random() < 0.35 ? SPRUCE : BIRCH;
+  plant(y, x, between(0.8, 1.15), kind);
+});
+// Palms along warm coasts.
+scatter(-24, 27, 2.4, (y, x, i) => {
+  if (coast[i] < 4 || coast[i] > 14 || hills[i] > 0.1 || water[i] > 0 || random() > 0.4) return;
+  if (clear(y, x, 0.9) && apart(y, x, 1.1)) plant(y, x, between(0.8, 1.1), PALM);
+});
 const feet = Object.fromEntries(stops.map(stop => [stop.id, ground(stop.lat, stop.lon)]));
 await writeFile(`${folder}clay-props.json`, JSON.stringify({ peaks, trees, feet }));
 console.log(`Wrote clay-props.json: ${peaks.length} peaks, ${trees.length} trees`);
 
-const tiles = process.argv[2];
-if (tiles) {
-  for (const name of ['sea', 'land', 'dry', 'rock', 'snow']) {
-    const size = 1024;
-    let pixels = await sharp(`${tiles}/${name}.png`).resize(size, size).removeAlpha().raw().toBuffer();
-    // Cross-fade each pair of edges with the picture shifted by half, so the repeats leave no line.
-    for (const [dx, dy] of [[size / 2, 0], [0, size / 2]]) {
-      const out = Buffer.alloc(pixels.length);
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const edge = smooth(0.3, 0.5, Math.abs((dx ? x : y) / (size - 1) - 0.5));
-          const here = (y * size + x) * 3;
-          const there = (((y + dy) % size) * size + ((x + dx) % size)) * 3;
-          for (let c = 0; c < 3; c++) out[here + c] = Math.round(pixels[here + c] * (1 - edge) + pixels[there + c] * edge);
-        }
+// ---- Your art --------------------------------------------------------------------------------------
+
+const TILES = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest', 'sand', 'glacial'];
+// Which tree is taken from which sheet, counting along its rows.
+const PICKS = [
+  ['01_adirondack_species', 1], // red spruce
+  ['01_adirondack_species', 4], // paper birch
+  ['02_western_north_america', 0], // giant sequoia
+  ['03_tropical_species', 0], // coconut palm
+  ['03_tropical_species', 2], // baobab
+  ['03_tropical_species', 3], // kapok
+  ['04_world_species', 4], // Italian cypress
+  ['05_flowering_species', 0], // cherry blossom
+];
+const CELL = 256;
+
+/** A square tile whose edges have been cross-faded with itself shifted by half, so repeats leave no line. */
+async function tile(file) {
+  const size = 1024;
+  let pixels = await sharp(file).resize(size, size).removeAlpha().raw().toBuffer();
+  for (const [dx, dy] of [[size / 2, 0], [0, size / 2]]) {
+    const out = Buffer.alloc(pixels.length);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const edge = smooth(0.3, 0.5, Math.abs((dx ? x : y) / (size - 1) - 0.5));
+        const here = (y * size + x) * 3;
+        const there = (((y + dy) % size) * size + ((x + dx) % size)) * 3;
+        for (let c = 0; c < 3; c++) out[here + c] = Math.round(pixels[here + c] * (1 - edge) + pixels[there + c] * edge);
       }
-      pixels = out;
     }
-    await sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 80, mozjpeg: true }).toFile(`${folder}clay-${name}.jpg`);
+    pixels = out;
   }
-  console.log('Wrote the five clay tiles');
+  return sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).jpeg({ quality: 80, mozjpeg: true });
+}
+
+/** One tree cut off its white paper, shrunk to sit at the bottom of a cell with its trunk in the middle. */
+async function cutOut(sheet, place) {
+  const whole = await sharp(sheet).metadata();
+  const [w, h] = [Math.floor(whole.width / 3), Math.floor(whole.height / 2)];
+  const pixels = await sharp(sheet).extract({ left: (place % 3) * w, top: Math.floor(place / 3) * h, width: w, height: h }).removeAlpha().raw().toBuffer();
+  const pale = (i, low, range) => {
+    const [r, g, b] = [pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2]];
+    return Math.min(r, g, b) >= low && Math.max(r, g, b) - Math.min(r, g, b) <= range;
+  };
+  const beside = i => [i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1, i - w, i + w < w * h ? i + w : -1].filter(n => n >= 0);
+  /** The patch of touching pixels that pass `test`, starting from `first`. */
+  const patchFrom = (first, seen, test) => {
+    const found = [first];
+    seen[first] = 1;
+    for (let k = 0; k < found.length; k++) {
+      for (const n of beside(found[k])) if (!seen[n] && test(n)) { seen[n] = 1; found.push(n); }
+    }
+    return found;
+  };
+  // Paper, and the soft shadow on it, is pale and colourless and reaches in from the edges.
+  const paper = new Uint8Array(w * h);
+  const seen = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const edge = i < w || i >= w * (h - 1) || i % w === 0 || i % w === w - 1;
+    if (edge && !seen[i] && pale(i, 190, 10)) for (const n of patchFrom(i, seen, n => pale(n, 190, 10))) paper[n] = 1;
+  }
+  // Down by the roots the shadow is warmer, so be freer there. Nothing that belongs to a tree is this pale.
+  for (let i = Math.floor(h * 0.7) * w; i < w * h; i++) {
+    if (seen[i] || !pale(i, 165, 34) || !beside(i).some(n => paper[n])) continue;
+    for (const n of patchFrom(i, seen, n => n >= Math.floor(h * 0.7) * w && pale(n, 165, 34))) paper[n] = 1;
+  }
+  // Gaps between branches show plain white.
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || !pale(i, 244, 7)) continue;
+    const gap = patchFrom(i, seen, n => pale(n, 244, 7));
+    if (gap.length >= 30) for (const n of gap) paper[n] = 1;
+  }
+  // Pull the edge in a pixel to lose the white fringe, and drop crumbs.
+  const solid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) solid[i] = !paper[i] && beside(i).every(n => !paper[n]) ? 1 : 0;
+  const counted = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (!solid[i] || counted[i]) continue;
+    const piece = patchFrom(i, counted, n => solid[n]);
+    if (piece.length < 400) for (const n of piece) solid[n] = 0;
+  }
+  let [left, right, top, bottom] = [w, 0, h, 0];
+  for (let i = 0; i < w * h; i++) {
+    if (!solid[i]) continue;
+    const [x, y] = [i % w, Math.floor(i / w)];
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  let total = 0; let count = 0;
+  for (let y = Math.floor(bottom - (bottom - top) * 0.05); y <= bottom; y++) {
+    for (let x = left; x <= right; x++) if (solid[y * w + x]) { total += x; count++; }
+  }
+  const trunk = total / count;
+  const rgba = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    pixels.copy(rgba, i * 4, i * 3, i * 3 + 3);
+    rgba[i * 4 + 3] = solid[i] * 255;
+  }
+  const [wide, tall] = [right - left + 1, bottom - top + 1];
+  const scale = Math.min((CELL - 10) / tall, (CELL / 2 - 6) / Math.max(trunk - left, right - trunk));
+  const size = { width: Math.round(wide * scale), height: Math.round(tall * scale) };
+  const input = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
+    .extract({ left, top, width: wide, height: tall }).resize(size.width, size.height, { fit: 'fill' }).png().toBuffer();
+  return { input, left: Math.round(CELL / 2 - (trunk - left) * scale), top: CELL - 5 - size.height };
+}
+
+const art = process.argv[2];
+if (art) {
+  for (const name of TILES) await (await tile(`${art}/tiles/${name}.png`)).toFile(`${folder}clay-${name}.jpg`);
+  console.log(`Wrote ${TILES.length} clay tiles`);
+  const cells = [];
+  for (const [n, [sheet, place]] of PICKS.entries()) {
+    const cut = await cutOut(`${art}/trees/${sheet}.png`, place);
+    cells.push({ input: cut.input, left: (n % 4) * CELL + cut.left, top: Math.floor(n / 4) * CELL + cut.top });
+  }
+  await sharp({ create: { width: 4 * CELL, height: 2 * CELL, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(cells).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(`${folder}clay-trees.webp`);
+  console.log('Wrote clay-trees.webp');
 }
