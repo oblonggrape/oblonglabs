@@ -1,5 +1,8 @@
 // The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
+import { handmade, handmadeFragment } from './clay-handmade';
+import { createClayDrop } from './clay-drops';
+import { createClayLandmarks } from './clay-landmarks';
 import type { Stop } from '../../data/balldrop';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
 import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, lumpy, type ClayProps, type ClayTiles } from './clay';
@@ -73,6 +76,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   const uniforms = {
     dayMap: { value: new THREE.Texture() }, nightMap: { value: new THREE.Texture() }, sun: { value: new THREE.Vector3(1, 0, 0) },
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
+    handMarks: { value: new THREE.Texture() },
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
@@ -123,6 +127,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   scene.add(camera, starField);
   let backdrop: ReturnType<typeof createBackdrop> | null = null;
   let props: THREE.Group | null = null;
+  let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
+  let clayDrops: (THREE.Group | null)[] = [];
 
   const pinGeometry = new THREE.SphereGeometry(1, 16, 12);
   const clayPinGeometry = lumpy(1.25, 0.16);
@@ -306,7 +312,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json() as Promise<ClayProps>; }),
       loader.loadAsync(`${base}clay-trees.webp`),
       loader.loadAsync(`${base}party.webp`),
-    ]).then(([[shape, laid, ...pictures], data, sheet, party]) => {
+      handmade ? loader.loadAsync(`${base}clay-hand-marks.webp`) : Promise.resolve(null),
+    ]).then(([[shape, laid, ...pictures], data, sheet, party, marks]) => {
+      if (marks) {
+        marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
+        marks.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        uniforms.handMarks.value = marks;
+      }
       sheet.colorSpace = THREE.SRGBColorSpace;
       // Blended with their see-through surroundings, the trees keep no white or black rim.
       sheet.premultiplyAlpha = true;
@@ -346,8 +358,15 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       geometry.deleteAttribute('normal');
       geometry.deleteAttribute('uv');
       geometry.computeBoundingSphere();
-      clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: clayFragment }));
+      clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
       props = createProps(data, tiles, sheet, uniforms.key, onGlobe);
+      landmarks = createClayLandmarks(onGlobe);
+      props.add(landmarks.group);
+      clayDrops = stops.map(stop => {
+        const model = stop.image ? null : createClayDrop(stop.object);
+        if (model) { model.visible = false; scene.add(model); }
+        return model;
+      });
       backdrop = createBackdrop();
       backdrop.mesh.visible = clayEarth.visible = props.visible = false;
       camera.add(backdrop.mesh);
@@ -396,6 +415,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const up = ups[index]!;
       const pin = pins[index]!;
       const art = look === 'clay' ? ballArt[index] ?? null : null;
+      const model = look === 'clay' ? clayDrops[index] ?? null : null;
       const size = sizeOf(stop);
       const foot = up.clone().multiplyScalar(standing(stop));
       masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.setScalar(size)));
@@ -403,7 +423,17 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const y = POLE - (POLE - (art ? 0.023 : 0.016)) * progress;
       pin.position.copy(foot).addScaledVector(up, y * size);
       pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
-      pin.visible = !art && stop !== rigStop;
+      pin.visible = !art && !model && stop !== rigStop;
+      const clayDrop = clayDrops[index];
+      if (clayDrop) {
+        clayDrop.visible = Boolean(model);
+        clayDrop.position.copy(pin.position);
+        clayDrop.quaternion.copy(turns[index]!);
+        // A slow hand-turned pose for the featured clay object, held still for reduced motion.
+        const turn = !still && stop === rigStop ? Math.floor(performance.now() / 160) * 0.016 : 0;
+        clayDrop.rotateY(index * 1.7 + turn);
+        clayDrop.scale.setScalar(0.015 * size);
+      }
       heading.copy(camera.position).sub(pin.position).normalize();
       const sprite = ballArt[index];
       if (sprite) {
@@ -466,7 +496,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         }
       }
       // Where there is a picture of the ball, that is what drops.
-      ball.visible = !stop.image && !(look === 'clay' && ballArt[stops.indexOf(stop)]);
+      ball.visible = !stop.image && !(look === 'clay' && (ballArt[stops.indexOf(stop)] || clayDrops[stops.indexOf(stop)]));
       const y = POLE - (POLE - 0.016) * progress;
       ball.position.y = y;
       picture.position.y = y;
@@ -512,6 +542,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
+        landmarks?.update(view.distance);
         if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }
 

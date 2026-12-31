@@ -149,11 +149,11 @@ export const clayFragment = `
     }
 
     vec3 sea = blue * mix(vec3(0.82), vec3(1.5, 1.35, 1.12), shape.b);
-    // Turquoise in the shallows.
+    // Turquoise in the shallows, but only a breath of it.
     float shallow = smoothstep(-7.0, -1.5, inland) * (1.0 - land * land);
-    if (shallow > 0.004) sea = mix(sea, clay(coastClay, p, px, py, dir, weight), 0.62 * shallow);
-    // The slab presses a crease into the sea where they meet.
-    sea *= mix(0.7, 1.0, smoothstep(0.0, 4.0, -inland));
+    if (shallow > 0.004) sea = mix(sea, clay(coastClay, p, px, py, dir, weight), 0.1 * shallow);
+    // The slab presses a crease into the sea where they meet: deep blue, as the clay in it is still blue.
+    sea *= mix(vec3(0.34, 0.4, 0.56), vec3(1.0), smoothstep(0.0, 5.5, -inland));
     vec3 color = mix(sea, ground, land);
     // Shade collects in the creases, where the clay is lower than what surrounds it.
     float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
