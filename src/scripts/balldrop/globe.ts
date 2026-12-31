@@ -1,10 +1,10 @@
 // The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
 import type { Stop } from '../../data/balldrop';
-import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
+import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, lumpy, type ClayProps, type ClayTiles } from './clay';
 
 const RAD = Math.PI / 180;
-const POLE = 0.09;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Matches the texture wrapping of THREE.SphereGeometry, so coordinates land on the right pixels. */
@@ -55,6 +55,9 @@ export interface GlobeOptions {
   onPick: (stop: Stop) => void;
   onDrag: () => void;
 }
+
+/** How one stop's drop stands: how far down its ball is, from 0 to 1, and whether it is already 2027 there. */
+export interface DropState { progress: number; arrived: boolean }
 
 export type Look = 'real' | 'clay';
 
@@ -115,55 +118,52 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   for (let i = 0; i < sky.length; i += 3) new THREE.Vector3().randomDirection().multiplyScalar(60).toArray(sky, i);
   const skyGeometry = new THREE.BufferGeometry();
   skyGeometry.setAttribute('position', new THREE.BufferAttribute(sky, 3));
-  const round = dot();
   const stars = new THREE.PointsMaterial({ color: 0x9fb4d8, size: 1.4, sizeAttenuation: false });
   const starField = new THREE.Points(skyGeometry, stars);
   scene.add(camera, starField);
   let backdrop: ReturnType<typeof createBackdrop> | null = null;
   let props: THREE.Group | null = null;
 
-  // The meridian where mean solar time is midnight right now.
-  const midnightLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(Array.from({ length: 91 }, (_, i) => onGlobe(i * 2 - 90, 0, 1.002))),
-    new THREE.LineBasicMaterial({ color: 0xfbc02d, transparent: true, opacity: 0.55 }),
-  );
-  scene.add(midnightLine);
-  // The same line in clay is a rolled yellow cord.
-  const cord = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 37 }, (_, i) => onGlobe(i * 5 - 90, 0))), 180, 0.0022, 8),
-    new THREE.MeshStandardMaterial({ color: 0xe8503a, roughness: 0.9 }),
-  );
-  cord.visible = false;
-  scene.add(cord);
-
   const pinGeometry = new THREE.SphereGeometry(1, 16, 12);
   const clayPinGeometry = lumpy(1.25, 0.16);
+  // Every stop has a mast with its ball on it; the featured one stands twice as tall.
   const pinLooks = stops.map(stop => ({
     real: new THREE.MeshBasicMaterial({ color: stop.color }),
     clay: new THREE.MeshStandardMaterial({ color: stop.color, roughness: 0.95 }),
   }));
-  const pins = stops.map((stop, index) => {
+  const pins = stops.map((_stop, index) => {
     const pin = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(pinGeometry, pinLooks[index]!.real);
-    pin.position.copy(onGlobe(stop.lat, stop.lon, 1.001));
     scene.add(pin);
     return pin;
   });
+  const ups = stops.map(stop => onGlobe(stop.lat, stop.lon));
+  const turns = ups.map(up => new THREE.Quaternion().setFromUnitVectors(UP, up));
+  let states: DropState[] = stops.map(() => ({ progress: 0, arrived: false }));
+  const steelMast = new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8).translate(0, POLE / 2, 0);
+  const clayMast = mast();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 });
+  const rolledClay = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const masts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(steelMast, steel, stops.length);
+  masts.frustumCulled = false;
+  scene.add(masts);
+  // Cut from your sheet of New Year art once it has loaded.
+  let cut: ReturnType<typeof cutter> | null = null;
+  let ballArt: (THREE.Sprite | null)[] = [];
+  let signs: THREE.Sprite[] = [];
 
   const lamp = new THREE.DirectionalLight(0xffffff, 1.5);
   const glow = new THREE.AmbientLight(0xffffff, 0.6);
   scene.add(lamp, glow);
 
-  // The pole and ball for the featured stop.
+  // The ball for the featured stop.
   const rig = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8), new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 }));
-  pole.position.y = POLE / 2;
   const ballMaterial = new THREE.MeshStandardMaterial({ flatShading: true, metalness: 0.45, roughness: 0.25 });
   const ball = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(new THREE.IcosahedronGeometry(0.012, 1), ballMaterial);
   const facets = ball.geometry;
   const rolled = lumpy(0.013);
   const picture = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true }));
   picture.scale.set(0.036, 0.036, 1);
-  rig.add(pole, ball, picture);
+  rig.add(ball, picture);
   rig.visible = false;
   scene.add(rig);
   let rigStop: Stop | null = null;
@@ -171,8 +171,37 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   interface Burst { points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; velocity: THREE.Vector3[]; down: THREE.Vector3; age: number }
   const bursts: Burst[] = [];
   const palette = [0xfbc02d, 0xc62828, 0x1976d2, 0x388e3c, 0x7b1fa2, 0xffffff];
-  function firework() {
-    if (!rigStop || still) return;
+  // Clay fireworks are your pictures of them, popping open and sinking away.
+  interface Flash { sprite: THREE.Sprite; age: number; life: number; size: number; drift: THREE.Vector3 }
+  const flashes: Flash[] = [];
+  function clayFirework(stop: Stop) {
+    const up = ups[stops.indexOf(stop)]!;
+    const size = sizeOf(stop);
+    const falling = Math.random() < 0.3;
+    const cells = falling ? CONFETTI : FIREWORKS;
+    const sprite = new THREE.Sprite(cut!(cells[Math.floor(Math.random() * cells.length)]!));
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const above = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    // To either side of the mast, so the ball stays in the clear.
+    const aside = (Math.random() < 0.5 ? -1 : 1) * (0.035 + Math.random() * 0.075);
+    sprite.position.copy(up).multiplyScalar(standing(stop) + POLE * 0.75 * size)
+      .addScaledVector(right, aside * size).addScaledVector(above, (Math.random() * 0.075 - 0.01) * size);
+    sprite.material.rotation = (Math.random() - 0.5) * 0.7;
+    sprite.scale.setScalar(0.001);
+    scene.add(sprite);
+    flashes.push({ sprite, age: 0, life: falling ? 3 : 2.2, size: (0.045 + Math.random() * 0.035) * size, drift: above.multiplyScalar((falling ? -0.018 : -0.004) * size) });
+  }
+  function clearFlash(index: number) {
+    const { sprite } = flashes[index]!;
+    scene.remove(sprite);
+    sprite.material.dispose();
+    flashes.splice(index, 1);
+  }
+  function firework(at?: Stop) {
+    const stop = at ?? rigStop;
+    if (!stop || still) return;
+    if (look === 'clay') { if (cut) clayFirework(stop); return; }
+    if (stop !== rigStop) return;
     const normal = onGlobe(rigStop.lat, rigStop.lon);
     const origin = normal.clone().multiplyScalar(standing(rigStop) + POLE * (1 + Math.random() * 0.8) * rig.scale.y)
       .add(new THREE.Vector3().randomDirection().multiplyScalar(0.05 * rig.scale.y));
@@ -182,9 +211,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const points = new THREE.Points(geometry, new THREE.PointsMaterial({
-      color: palette[Math.floor(Math.random() * palette.length)], size: look === 'clay' ? 9 : 3, sizeAttenuation: false,
-      transparent: true, depthWrite: false, map: look === 'clay' ? round : null, alphaTest: look === 'clay' ? 0.05 : 0,
-      blending: look === 'clay' ? THREE.NormalBlending : THREE.AdditiveBlending,
+      color: palette[Math.floor(Math.random() * palette.length)], size: 3, sizeAttenuation: false,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     const speed = 0.045 * rig.scale.y;
     bursts.push({ points, velocity: Array.from({ length: count }, () => new THREE.Vector3().randomDirection().multiplyScalar(speed * (0.6 + Math.random() * 0.4))), down: normal.negate(), age: 0 });
@@ -244,11 +272,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     let best: Stop | null = null;
     let nearest = 20;
     stops.forEach((stop, index) => {
-      const point = pins[index]!.position;
-      if (!facing(point)) return;
-      const at = project(point);
-      const gap = Math.hypot(at.x - (event.clientX - box.left), at.y - (event.clientY - box.top));
-      if (gap < nearest) { nearest = gap; best = stop; }
+      // The ball or the foot of its mast.
+      for (const point of [pins[index]!.position, ups[index]!.clone().multiplyScalar(standing(stop))]) {
+        if (!facing(point)) continue;
+        const at = project(point);
+        const gap = Math.hypot(at.x - (event.clientX - box.left), at.y - (event.clientY - box.top));
+        if (gap < nearest) { nearest = gap; best = stop; }
+      }
     });
     if (best) onPick(best);
   }
@@ -275,7 +305,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       Promise.all(['clay-shape.webp', 'clay-mix.webp', ...tileNames.map(name => `clay-${name}.jpg`)].map(name => loader.loadAsync(`${base}${name}`))),
       fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json() as Promise<ClayProps>; }),
       loader.loadAsync(`${base}clay-trees.webp`),
-    ]).then(([[shape, laid, ...pictures], data, sheet]) => {
+      loader.loadAsync(`${base}party.webp`),
+    ]).then(([[shape, laid, ...pictures], data, sheet, party]) => {
       sheet.colorSpace = THREE.SRGBColorSpace;
       // Blended with their see-through surroundings, the trees keep no white or black rim.
       sheet.premultiplyAlpha = true;
@@ -289,6 +320,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         picture.wrapT = THREE.RepeatWrapping;
         picture.colorSpace = THREE.SRGBColorSpace;
       }
+      party.colorSpace = THREE.SRGBColorSpace;
+      party.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      cut = cutter(party);
+      const add = (cell: number) => { const sprite = new THREE.Sprite(cut!(cell)); sprite.visible = false; scene.add(sprite); return sprite; };
+      ballArt = stops.map((stop, index) => { const cell = ballOf(stop, index); return cell === null ? null : add(cell); });
+      signs = stops.map(() => add(SIGN));
       const tiles = Object.fromEntries(tileNames.map((name, i) => [name, pictures[i]!])) as unknown as ClayTiles;
       uniforms.shapeMap.value = shape!;
       uniforms.mixMap.value = laid!;
@@ -330,28 +367,62 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     if (!clay) bright = false;
     lamp.intensity = clay ? 2.3 : 1.5;
     glow.intensity = clay ? 1.7 : 0.6;
-    midnightLine.visible = !clay;
-    cord.visible = clay;
-    cord.scale.setScalar(1.022);
-    for (const material of [ballMaterial, pole.material, cord.material]) {
-      material.map = clay ? uniforms.snowClay.value : null;
-      material.needsUpdate = true;
-    }
+    ballMaterial.map = clay ? uniforms.snowClay.value : null;
+    ballMaterial.needsUpdate = true;
+    masts.geometry = clay ? clayMast : steelMast;
+    masts.material = clay ? rolledClay : steel;
+    while (flashes.length) clearFlash(0);
     pins.forEach((pin, index) => {
       pin.geometry = clay ? clayPinGeometry : pinGeometry;
       pin.material = pinLooks[index]![look];
-      pin.position.copy(onGlobe(stops[index]!.lat, stops[index]!.lon, standing(stops[index]!) + 0.001));
     });
-    // A wooden peg and a hand-rolled ball in place of steel and crystal.
-    pole.material.color.set(clay ? 0xc08a55 : 0xcfd8e8);
-    pole.material.metalness = clay ? 0 : 0.6;
-    pole.material.roughness = clay ? 0.9 : 0.35;
-    pole.scale.set(clay ? 2.4 : 1, 1, clay ? 2.4 : 1);
+    // A hand-rolled ball in place of crystal.
     ball.geometry = clay ? rolled : facets;
     ballMaterial.flatShading = !clay;
     ballMaterial.metalness = clay ? 0 : 0.45;
     ballMaterial.roughness = clay ? 0.7 : 0.25;
     rigStop = null;
+  }
+
+  /** How big a stop's drop is drawn. They grow as you pull back, so they stay visible from far away. */
+  const grown = () => Math.max(1, view.distance / (look === 'clay' ? 0.8 : 0.55));
+  const sizeOf = (stop: Stop) => grown() * (stop === rigStop ? 1 : 0.5);
+  const matrix = new THREE.Matrix4();
+  const wide = new THREE.Vector3();
+  const heading = new THREE.Vector3();
+  function placeDrops() {
+    const signed: THREE.Vector3[] = [];
+    stops.forEach((stop, index) => {
+      const up = ups[index]!;
+      const pin = pins[index]!;
+      const art = look === 'clay' ? ballArt[index] ?? null : null;
+      const size = sizeOf(stop);
+      const foot = up.clone().multiplyScalar(standing(stop));
+      masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.setScalar(size)));
+      const { progress, arrived } = states[index]!;
+      const y = POLE - (POLE - (art ? 0.023 : 0.016)) * progress;
+      pin.position.copy(foot).addScaledVector(up, y * size);
+      pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
+      pin.visible = !art && stop !== rigStop;
+      heading.copy(camera.position).sub(pin.position).normalize();
+      const sprite = ballArt[index];
+      if (sprite) {
+        sprite.visible = Boolean(art);
+        // In front of the mast, far enough that the mast stays behind it when seen from above.
+        sprite.position.copy(pin.position).addScaledVector(heading, 0.021 * size);
+        sprite.scale.setScalar(0.041 * size);
+      }
+      const sign = signs[index];
+      if (!sign) return;
+      // Neighbours share one sign.
+      sign.visible = look === 'clay' && arrived && !signed.some(other => other.distanceTo(up) < 0.1 * grown());
+      if (!sign.visible) return;
+      signed.push(up);
+      // On top of the mast, as in Times Square.
+      sign.position.copy(foot).addScaledVector(up, (POLE + 0.018) * size);
+      sign.scale.setScalar(0.075 * size);
+    });
+    masts.instanceMatrix.needsUpdate = true;
   }
 
   let clock = performance.now();
@@ -368,7 +439,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     get bright() { return bright; },
     recenter() { free = false; zoom = 1; },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
-    setMidnight(lon: number) { midnightLine.rotation.y = cord.rotation.y = lon * RAD; },
+    /** Where every ball is, in the order of `stops`. */
+    setDrops(next: DropState[]) { states = next; },
     /** Where to look unless the visitor has dragged away. `distance` null means the whole globe. */
     aim(stop: Stop, distance: number | null) {
       if (!free) { goal.lat = stop.lat; goal.lon = stop.lon; }
@@ -384,7 +456,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         rig.quaternion.setFromUnitVectors(UP, onGlobe(stop.lat, stop.lon));
         ballMaterial.color.set(stop.color);
         ballMaterial.emissive.set(stop.color).multiplyScalar(look === 'clay' ? 0.22 : 0.55);
-        ball.visible = !stop.image;
         picture.visible = Boolean(stop.image);
         if (stop.image) {
           const texture = loader.load(`${base}${stop.image.replace(/^\/balldrop\//, '')}`);
@@ -394,13 +465,16 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
           picture.material.needsUpdate = true;
         }
       }
-      const y = POLE - (POLE - 0.014) * progress;
+      // Where there is a picture of the ball, that is what drops.
+      ball.visible = !stop.image && !(look === 'clay' && ballArt[stops.indexOf(stop)]);
+      const y = POLE - (POLE - 0.016) * progress;
       ball.position.y = y;
       picture.position.y = y;
     },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
-      const point = onGlobe(stop.lat, stop.lon, standing(stop) + (POLE + 0.006) * rig.scale.y);
+      const top = signs[stops.indexOf(stop)]?.visible ? 0.044 : 0.032;
+      const point = onGlobe(stop.lat, stop.lon, standing(stop) + (POLE + top) * rig.scale.y);
       return facing(onGlobe(stop.lat, stop.lon)) ? project(point) : null;
     },
     render(covered: number) {
@@ -433,8 +507,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       camera.up.copy(north);
       camera.lookAt(target.clone().multiplyScalar(1 + 0.035 * Math.sin(tilt)));
       lamp.position.copy(camera.position);
-      // Up close the cord would cross in front of the drop.
-      cord.visible = look === 'clay' && view.distance > 0.6;
       if (look === 'clay') {
         // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -443,9 +515,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }
 
-      for (const pin of pins) pin.scale.setScalar(Math.min(0.009, camera.position.distanceTo(pin.position) * 0.0045));
-      // The drop grows as you pull back so it stays visible, without covering the country under it.
-      rig.scale.setScalar(Math.max(1, view.distance / (look === 'clay' ? 0.8 : 0.55)));
+      rig.scale.setScalar(grown());
+      camera.updateMatrixWorld();
+      placeDrops();
       ball.rotation.y += delta * 0.8;
 
       for (let i = bursts.length - 1; i >= 0; i--) {
@@ -464,6 +536,18 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
           burst.points.material.dispose();
           bursts.splice(i, 1);
         }
+      }
+      for (let i = flashes.length - 1; i >= 0; i--) {
+        const flash = flashes[i]!;
+        flash.age += delta;
+        if (flash.age > flash.life) { clearFlash(i); continue; }
+        // Pops a little past its full size, then settles.
+        const open = Math.min(1, flash.age / 0.45);
+        const pop = 1 + 2.4 * (open - 1) ** 3 + 1.4 * (open - 1) ** 2;
+        flash.sprite.scale.setScalar(Math.max(0.001, flash.size * pop * (1 - 0.5 * THREE.MathUtils.smoothstep(flash.age, flash.life - 0.5, flash.life))));
+        flash.sprite.position.addScaledVector(flash.drift, delta);
+        flash.sprite.material.opacity = 1 - THREE.MathUtils.smoothstep(flash.age, flash.life - 0.5, flash.life);
+        flash.sprite.material.alphaTest = 0.25 * flash.sprite.material.opacity;
       }
       renderer.render(scene, camera);
     },

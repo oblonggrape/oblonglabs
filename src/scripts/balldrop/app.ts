@@ -1,6 +1,7 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
+import { prepareLetters, writeClay } from './letters';
 import { localParts, momentOn, nextMoment, subsolarPoint, type Moment } from './time';
 
 const DROP = 60_000;
@@ -22,6 +23,10 @@ const local = find('local');
 const also = find('also');
 const upcoming = find('upcoming');
 const banner = find('banner');
+const clayCountdown = find('clay-countdown');
+const clayBanner = find('clay-banner');
+const sign = find('sign');
+const ten = find('ten');
 const label = find('label');
 const follow = find<HTMLButtonElement>('follow');
 const stay = find<HTMLButtonElement>('stay');
@@ -74,6 +79,7 @@ try {
 function setLook(look: Look, remember = true) {
   real.setAttribute('aria-pressed', String(look === 'real'));
   clay.setAttribute('aria-pressed', String(look === 'clay'));
+  page.classList.toggle('clay', look === 'clay');
   if (remember) {
     try { localStorage.setItem('balldrop-look', look); } catch { /* Remembering the choice is optional. */ }
   }
@@ -114,6 +120,20 @@ function headline(stop: Stop, time: number) {
 
 /** Sets text only when it changes, so screen readers and the pointer are left alone otherwise. */
 const say = (element: HTMLElement, text: string) => { if (element.textContent !== text) element.textContent = text; };
+
+// Until the clay letters have loaded, and where they can't, the page shows plain ones.
+prepareLetters(page, page.dataset.base!).then(() => page.classList.add('lettered'), () => { /* Plain letters stay. */ });
+
+/** Whether 2027's first day has begun at each stop, looked up once a second. */
+let arrived: boolean[] = [];
+let arrivedAt = 0;
+function arrivals(now: number) {
+  if (Math.floor(now / 1000) !== arrivedAt) {
+    arrivedAt = Math.floor(now / 1000);
+    arrived = stops.map(stop => { const there = localParts(now, stop.zone); return there.year === 2027 && there.month === 1 && there.day === 1; });
+  }
+  return arrived;
+}
 
 let shownAlso = '';
 let lastFirework = 0;
@@ -165,7 +185,17 @@ function update() {
     : gone ? `It dropped ${zoneTime(time, featured.zone)} there. Pick another day.`
     : day && !previewStarted ? `Drops ${zoneTime(time, featured.zone)} there`
     : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
-  say(banner, landed && time !== null ? headline(featured, time) : '');
+  const news = landed && time !== null ? headline(featured, time) : '';
+  say(banner, news);
+  writeClay(clayBanner, news);
+  writeClay(clayCountdown, countdown.textContent ?? '', true);
+  // A day count needs more room.
+  clayCountdown.classList.toggle('long', (countdown.textContent ?? '').length > 8);
+  const landing = time === null ? null : localParts(time, featured.zone);
+  sign.hidden = !news || moment !== 'midnight' || landing?.year !== 2027 || landing.month !== 1 || landing.day !== 1;
+  // The last ten seconds, big.
+  const last = Math.ceil(remaining / 1000);
+  writeClay(ten, dropping && last >= 1 && last <= 10 ? String(last) : '');
 
   // Other stops dropping at the same instant.
   const others = time === null ? [] : together(featured).filter(stop => stop !== featured);
@@ -200,7 +230,15 @@ function update() {
   if (!globe) return;
   const sun = subsolarPoint(now);
   globe.setSun(sun.lat, sun.lon);
-  globe.setMidnight(((-(now % 86_400_000) / 240_000 + 540) % 360) - 180);
+  const isNew = arrivals(now);
+  globe.setDrops(stops.map((stop, i) => {
+    // The big sign over the page stands in for the featured stop's own.
+    if (stop === featured) return { progress, arrived: isNew[i]! && sign.hidden };
+    const left = (times.get(stop.id) ?? Infinity) - now;
+    // Where it is already 2027 the ball stays down, until its next drop.
+    const waiting = moment === 'midnight' && isNew[i] ? 1 : 0;
+    return { progress: left < DROP ? Math.min(1, 1 - left / DROP) : waiting, arrived: isNew[i]! };
+  }));
   globe.aim(featured, previewStarted || (!gone && remaining < 90_000) ? 0.34 : 1.15);
   globe.drop(featured, progress);
   // The tune plays once, and only for the place in view.
@@ -212,6 +250,8 @@ function update() {
   if (landed && remaining > -CELEBRATE && performance.now() - lastFirework > 450) {
     lastFirework = performance.now();
     globe.firework();
+    // Everywhere else that has just landed joins in.
+    if (!previewStarted && others.length) globe.firework(others[Math.floor(Math.random() * others.length)]);
   }
 }
 
@@ -222,6 +262,7 @@ function frame() {
   if (globe) {
     const narrow = window.innerWidth <= 720;
     globe.render(narrow ? panel.offsetHeight : 0);
+    page.style.setProperty('--panel', `${narrow ? panel.offsetHeight : 0}px`);
     page.classList.toggle('bright', globe.bright);
     const stop = shown();
     const at = globe.labelAt(stop);

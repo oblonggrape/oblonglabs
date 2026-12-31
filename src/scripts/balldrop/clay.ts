@@ -339,18 +339,6 @@ export function lumpy(radius: number, amount = 0.09) {
   return geometry;
 }
 
-/** A round dot, so clay sparks are blobs and not squares. */
-export function dot() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const pen = canvas.getContext('2d')!;
-  pen.fillStyle = '#fff';
-  pen.beginPath();
-  pen.arc(16, 16, 15, 0, Math.PI * 2);
-  pen.fill();
-  return new THREE.CanvasTexture(canvas);
-}
-
 // The middle and the edge of the backdrop, by the time of day where you are looking.
 const night = [new THREE.Color(0x4b568f), new THREE.Color(0x222950)] as const;
 const dusk = [new THREE.Color(0xf2c2a8), new THREE.Color(0xa67f9f)] as const;
