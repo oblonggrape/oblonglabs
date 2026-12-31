@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pressed } from './party';
 import { block, clay, kneaded, pyramid, roll } from './clay-stuff';
+import type { Caster } from './shadows';
 
 const UP = new THREE.Vector3(0, 1, 0);
 type Part = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
@@ -29,7 +30,9 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   const gold = material(0xf6bd43);
   const grass = clay(0x7fb52e, 0.24, 0.2);
   const sand = clay(0xd99447, 0.24, 0.2);
-  const moved: { root: THREE.Group; half: number; aside: Aside }[] = [];
+  const moved: { root: THREE.Group; half: number; aside: Aside; caster: Caster }[] = [];
+  const casters: Caster[] = [];
+  const standing: { root: THREE.Group; size: number; caster: Caster }[] = [];
 
   /** Stands a miniature up at a point on the globe, its front to the south, where the camera looks from. */
   function stand(root: THREE.Group, up: THREE.Vector3, height = LAND) {
@@ -64,6 +67,9 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
     const size = Math.min(height / tall, widest / footprint);
     stand(root, place(lat, lon).normalize());
     root.scale.setScalar(size);
+    const caster: Caster = { up: root.position.clone().normalize(), wide: footprint * size * 0.72, tall: tall * size * 0.9 };
+    casters.push(caster);
+    standing.push({ root, size, caster });
     if (aside) {
       // Its own lump of ground, deep enough to reach the sea or a dip in the land.
       const half = footprint * size / 2 + 0.003;
@@ -74,7 +80,7 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
         ? [[wide * 1.5, -deep], [wide * 1.36, -deep * 0.45], [wide * 1.18, -deep * 0.1], [wide * 0.96, top], [wide * 0.5, top], [0, top]]
         : [[wide * 1.14, -deep], [wide * 1.12, -deep * 0.2], [wide * 1.05, -deep * 0.02], [wide * 0.92, top], [wide * 0.5, top], [0, top]]);
       root.add(new THREE.Mesh(lump, aside.ground));
-      moved.push({ root, half: half * (aside.island ? 1.25 : 1.12), aside });
+      moved.push({ root, half: half * (aside.island ? 1.25 : 1.12), aside, caster });
     }
     group.add(root);
   }
@@ -215,13 +221,18 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   }, { lat: 40.758, lon: -73.9855, bearing: 125, ground: grass, island: true });
 
   let last = 0;
+  const lean = new THREE.Quaternion();
+  const side = new THREE.Vector3(0, 0, 1);
+  let posed = false;
   return {
     group,
+    /** What each miniature throws a shadow from. They move with `update`. */
+    casters,
     /** Drops grow as you pull back, so the miniatures beside them step further aside. */
     update(grown: number) {
       if (grown === last) return;
       last = grown;
-      for (const { root, half, aside } of moved) {
+      for (const { root, half, aside, caster } of moved) {
         const up = place(aside.lat, aside.lon).normalize();
         const east = new THREE.Vector3(0, 1, 0).cross(up).normalize();
         const north = up.clone().cross(east);
@@ -229,7 +240,22 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
         const way = north.multiplyScalar(Math.cos(bearing)).addScaledVector(east, Math.sin(bearing));
         const angle = BASE * grown + half;
         stand(root, up.multiplyScalar(Math.cos(angle)).addScaledVector(way, Math.sin(angle)), aside.island ? ISLAND : LAND);
+        caster.up.copy(root.position).normalize();
       }
+    },
+    /** Squashes each by how far its spot is poked in, and dances it: `dance` is how much, and where in the beat. */
+    pose(poked: (up: THREE.Vector3) => number, deep: number, dance: THREE.Vector2) {
+      let moving = dance.x > 0;
+      standing.forEach(({ root, size, caster }, i) => {
+        const push = poked(caster.up);
+        if (push) moving = true;
+        if (!moving && !posed) return;
+        const squash = THREE.MathUtils.clamp(push, -0.6, 1.2) + dance.x * 0.32 * Math.sin(dance.y + i);
+        root.scale.set(size * (1 + 0.3 * squash), size * (1 - 0.5 * squash), size * (1 + 0.3 * squash));
+        const child = lean.setFromAxisAngle(side, dance.x * 0.16 * Math.sin(dance.y / 2 + i));
+        for (const part of root.children) { part.quaternion.copy(child); part.position.y = -push * deep / size; }
+      });
+      posed = moving;
     },
   };
 }

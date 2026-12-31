@@ -7,6 +7,9 @@ import { localParts, momentOn, nextMoment, subsolarPoint, type Moment } from './
 const DROP = 60_000;
 const CELEBRATE = 20_000;
 const PREVIEW = 10_000;
+// The party: every ball on the globe takes this long to come down, and then everything dances.
+const PARTY_DROP = 8_000;
+const PARTY = 32_000;
 // The tune that plays as the ball lands: a file name in public/balldrop/, such as 'drop.mp3'.
 // While this is empty there is no sound button.
 const TUNE: string = '';
@@ -43,6 +46,7 @@ const toggle = find<HTMLButtonElement>('toggle');
 const settings = find('settings');
 const share = find<HTMLButtonElement>('share');
 const sound = find<HTMLButtonElement>('sound');
+const partyButton = find<HTMLButtonElement>('party');
 
 // `?now=2026-12-31T23:59:30-05:00` rehearses any moment.
 const rehearsal = Date.parse(new URLSearchParams(location.search).get('now') ?? '');
@@ -56,6 +60,7 @@ let day = '';
 let chosen: Stop = stops[0]!;
 let favoured: Stop | null = null;
 let previewStarted = 0;
+let partyStarted = 0;
 const times = new Map<string, number | null>();
 
 for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
@@ -64,8 +69,18 @@ function choose(stop: Stop) {
   mode = 'stay';
   chosen = stop;
   previewStarted = 0;
+  endParty();
   globe?.recenter();
   update();
+}
+
+function endParty() {
+  if (!partyStarted) return;
+  partyStarted = 0;
+  globe?.setParty(false);
+  globe?.recenter();
+  partyButton.setAttribute('aria-pressed', 'false');
+  partyButton.textContent = 'Party';
 }
 
 let globe: ReturnType<typeof createGlobe> | null = null;
@@ -146,7 +161,44 @@ function playTune() {
   void tune.play().catch(() => { /* The browser may still be refusing sound. */ });
 }
 
+/** Every ball on the globe at once, whatever the time is. */
+function partyOn() {
+  const since = performance.now() - partyStarted;
+  const left = PARTY_DROP - since;
+  const landed = left <= 0;
+  say(eyebrow, 'Party');
+  say(title, 'Everywhere at once');
+  say(subtitle, `${stops.length} drops, all together`);
+  say(countdown, span(left));
+  say(local, landed ? (page.classList.contains('clay') ? 'Tap anything to squish it.' : 'It is 2027 everywhere.') : 'Every ball on the globe is coming down.');
+  say(upcoming, '');
+  // The words make way for the dancing after a while.
+  const news = landed && left > -9000 ? 'Happy New Year, everyone!' : '';
+  say(banner, news);
+  writeClay(clayBanner, news);
+  writeClay(clayCountdown, countdown.textContent ?? '', true);
+  clayCountdown.classList.remove('long');
+  sign.hidden = !news;
+  const last = Math.ceil(left / 1000);
+  writeClay(ten, last >= 1 && last <= 10 ? String(last) : '');
+  also.parentElement!.hidden = true;
+  shownAlso = 'party';
+  if (!globe) return;
+  const sun = subsolarPoint(clock());
+  globe.setSun(sun.lat, sun.lon);
+  globe.setDrops(stops.map(() => ({ progress: Math.min(1, since / PARTY_DROP), arrived: landed })));
+  globe.drop(null, 0);
+  // Swaying while the balls come down, and all out once they land.
+  globe.setParty(true, landed ? Math.min(1, (PARTY - since) / 1500) : 0.25);
+  if (landed && performance.now() - lastFirework > 210) {
+    lastFirework = performance.now();
+    globe.celebrate();
+  }
+}
+
 function update() {
+  if (partyStarted && performance.now() - partyStarted > PARTY) endParty();
+  if (partyStarted) { partyOn(); return; }
   const now = clock();
   for (const stop of stops) {
     const time = times.get(stop.id);
@@ -266,7 +318,7 @@ function frame() {
     page.classList.toggle('bright', globe.bright);
     const stop = shown();
     const at = globe.labelAt(stop);
-    label.hidden = !at || Boolean(banner.textContent);
+    label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted);
     if (at) {
       say(label, stop.name);
       label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
@@ -276,7 +328,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-follow.addEventListener('click', () => { mode = 'follow'; favoured = null; previewStarted = 0; globe?.recenter(); update(); });
+follow.addEventListener('click', () => { mode = 'follow'; favoured = null; previewStarted = 0; endParty(); globe?.recenter(); update(); });
 stay.addEventListener('click', () => choose(shown()));
 where.addEventListener('change', () => choose(stops.find(stop => stop.id === where.value)!));
 function setMoment() {
@@ -285,6 +337,7 @@ function setMoment() {
   if (!next) return;
   moment = next;
   previewStarted = 0;
+  endParty();
   times.clear();
   update();
 }
@@ -298,6 +351,7 @@ function setDay() {
   }
   day = dayInput.hidden ? '' : dayInput.value;
   previewStarted = 0;
+  endParty();
   times.clear();
   update();
 }
@@ -340,13 +394,24 @@ sound.addEventListener('click', () => {
   // Playing it on the tap is what lets a phone play it again later.
   if (soundOn) playTune(); else tune?.pause();
 });
+partyButton.addEventListener('click', () => {
+  if (partyStarted) endParty();
+  else {
+    previewStarted = 0;
+    partyStarted = performance.now();
+    globe?.recenter();
+    partyButton.setAttribute('aria-pressed', 'true');
+    partyButton.textContent = 'Stop party';
+  }
+  update();
+});
 real.addEventListener('click', () => setLook('real'));
 clay.addEventListener('click', () => setLook('clay'));
 // Clay unless the link (`?look=real`) or an earlier choice says otherwise.
 let remembered: string | null = null;
 try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage may be blocked. */ }
 setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 'real' ? 'real' : 'clay', false);
-preview.addEventListener('click', () => { previewStarted = performance.now(); globe?.recenter(); update(); });
+preview.addEventListener('click', () => { endParty(); previewStarted = performance.now(); globe?.recenter(); update(); });
 recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
 page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
 

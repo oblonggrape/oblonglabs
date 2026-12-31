@@ -14,10 +14,10 @@ export interface ClayProps {
   feet: Record<string, number>;
 }
 
-type Uniform = { value: THREE.Vector3 };
+type Moving = Record<'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
 
 // LOW and SPAN are the numbers the heights are packed with in scripts/balldrop-clay.mjs.
-const common = `
+export const common = `
   const float PI = 3.14159265;
   const float LOW = -0.006; const float SPAN = 0.032;
   vec2 uvOf(vec3 d) {
@@ -26,8 +26,21 @@ const common = `
     return vec2(atan(-d.z, x) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5);
   }`;
 
+// Where the clay is being poked: a point on the globe and how far it is pushed in, which goes below 0 as it springs
+// back. Whatever stands there squashes with it. `dance` is how much everything is dancing, and where in the beat it is.
+export const poking = `
+  uniform vec4 pokes[4]; uniform float pokeWide; uniform float pokeDeep;
+  float poked(vec3 dir) {
+    float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec3 off = dir - pokes[i].xyz;
+      sum += pokes[i].w * exp(-dot(off, off) / (pokeWide * pokeWide));
+    }
+    return sum;
+  }`;
+
 // Soft studio light from over the left shoulder, with the waxy sheen of plasticine.
-const studio = `
+export const studio = `
   uniform vec3 key;
   vec3 shine(vec3 albedo, vec3 normal, float shadow) {
     vec3 view = normalize(cameraPosition - vWorld);
@@ -42,16 +55,17 @@ export const clayVertex = `
   uniform sampler2D shapeMap;
   varying vec3 vWorld;
   ${common}
+  ${poking}
   void main() {
     vec3 dir = normalize(position);
-    float height = textureLod(shapeMap, uvOf(dir), 1.6).r * SPAN + LOW;
+    float height = textureLod(shapeMap, uvOf(dir), 1.6).r * SPAN + LOW - poked(dir) * pokeDeep;
     vWorld = (modelMatrix * vec4(dir * (1.0 + height), 1.0)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
 
 // A repeating picture of clay, pressed on from three sides so it never pinches at the poles. Each side is
 // turned the right way up, so the shading painted into the clay keeps coming from the top left.
-const pressed = `
+export const pressed = `
   vec3 clay(sampler2D tile, vec3 p, vec3 px, vec3 py, vec3 dir, vec3 weight) {
     vec3 side = sign(dir) + vec3(equal(dir, vec3(0.0)));
     vec3 sum = vec3(0.0); float used = 0.0;
@@ -77,6 +91,7 @@ export const clayFragment = `
   }
 
   ${pressed}
+  ${poking}
 
   void main() {
     vec3 dir = normalize(vWorld);
@@ -106,6 +121,15 @@ export const clayFragment = `
     vec2 du = vec2(e / (2.0 * PI * ring), 0.0); vec2 dv = vec2(0.0, e / PI);
     vec3 slope = (east * (textureLod(shapeMap, uv + du, lod).r - textureLod(shapeMap, uv - du, lod).r)
       + north * (textureLod(shapeMap, uv + dv, lod).r - textureLod(shapeMap, uv - dv, lod).r)) * SPAN / (2.0 * e);
+
+    // The sides of a thumbprint.
+    float dent = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec3 off = dir - pokes[i].xyz;
+      float near = pokes[i].w * exp(-dot(off, off) / (pokeWide * pokeWide));
+      dent += near;
+      slope += off * near * 2.0 * pokeDeep / (pokeWide * pokeWide);
+    }
 
     vec3 normal = normalize(dir - slope * 1.15);
 
@@ -158,6 +182,7 @@ export const clayFragment = `
     // Shade collects in the creases, where the clay is lower than what surrounds it.
     float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
     color *= 1.0 - 0.3 * clamp(hollow / 0.004, 0.0, 1.0) * land;
+    color *= 1.0 - 0.22 * clamp(dent, 0.0, 1.0);
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
     color *= 1.0 + 0.11 * grain;
     // The ball darkens as it turns away, as in a studio photograph.
@@ -168,9 +193,16 @@ export const clayFragment = `
   }`;
 
 const propVertex = `
+  uniform vec2 dance;
   varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade;
+  ${poking}
   void main() {
-    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vec3 outward = normalize(instanceMatrix[3].xyz);
+    float push = poked(outward);
+    float squash = clamp(push, -0.6, 1.2) + dance.x * 0.3 * sin(dance.y + float(gl_InstanceID) * 2.1);
+    vec4 world = modelMatrix * instanceMatrix * vec4(position * vec3(1.0 + 0.3 * squash, 1.0 - 0.55 * squash, 1.0 + 0.3 * squash), 1.0);
+    // It goes down with the ground.
+    world.xyz -= outward * push * pokeDeep;
     vWorld = world.xyz;
     vFace = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
     vShape = position;
@@ -209,14 +241,17 @@ function shaded(geometry: THREE.BufferGeometry, shade: (index: number) => number
 
 // The trees are your pictures of them, stood up facing you.
 const treeVertex = `
-  attribute float kind;
+  attribute float kind; uniform vec2 dance;
   varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade;
+  ${poking}
   void main() {
     vRise = position.y;
     // No two are quite the same shade.
     vShade = 0.86 + 0.26 * fract(float(gl_InstanceID) * 0.618);
     vWorld = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vOut = normalize(vWorld);
+    float push = poked(vOut);
+    vWorld -= vOut * push * pokeDeep;
     vec4 at = viewMatrix * vec4(vWorld, 1.0);
     vec3 normal = normalize(mat3(viewMatrix) * vOut);
     // Upright on the screen near the middle of the globe, leaning out with the curve towards its edge.
@@ -226,7 +261,10 @@ const treeVertex = `
     float size = length(instanceMatrix[0].xyz) * smoothstep(0.0, 0.35, stand);
     // The far side of the world keeps its trees to itself.
     if (dot(normal, normalize(-at.xyz)) < -0.15) size = 0.0;
-    vec2 offset = (vec2(up.y, -up.x) * position.x + up * position.y) * size;
+    float beat = dance.y + float(gl_InstanceID) * 0.7;
+    float squash = clamp(push, -0.6, 1.2) + dance.x * 0.25 * sin(beat);
+    vec2 beside = vec2(up.y, -up.x);
+    vec2 offset = (beside * (position.x * (1.0 + 0.35 * squash) + position.y * dance.x * 0.3 * sin(beat * 0.5)) + up * position.y * (1.0 - 0.6 * squash)) * size;
     at.xy += offset;
     // Each one is brought forward along the line of sight as a whole, so the ground doesn't cut into it and
     // the trees in front of a forest stay in front of the ones behind.
@@ -281,7 +319,9 @@ export interface ClayTiles {
 const TREE = 0.0135;
 
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
-export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, key: Uniform, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
+export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, shared: Moving, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
+  const { key, pokes, pokeWide, pokeDeep, dance } = shared;
+  const moving = { key, pokes, pokeWide, pokeDeep, dance };
   const group = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();
@@ -293,7 +333,7 @@ export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Text
   const range = (body: THREE.Texture, tint: number, snow: number, grey: number) => {
     const list = data.peaks.filter(peak => peak[4] === snow && peak[5] === grey);
     const material = new THREE.ShaderMaterial({
-      uniforms: { key, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snow ? 1.02 : 9 }, tint: { value: new THREE.Vector3(tint, tint, tint) } },
+      uniforms: { ...moving, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snow ? 1.02 : 9 }, tint: { value: new THREE.Vector3(tint, tint, tint) } },
       vertexShader: propVertex, fragmentShader: propFragment, vertexColors: true,
     });
     const mesh = new THREE.InstancedMesh(rock, material, list.length);
@@ -312,7 +352,7 @@ export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Text
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   card.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(data.trees.map(tree => tree[4])), 1));
   const trees = new THREE.InstancedMesh(card, new THREE.ShaderMaterial({
-    uniforms: { key, sheet: { value: sheet } }, vertexShader: treeVertex, fragmentShader: treeFragment, alphaToCoverage: true,
+    uniforms: { ...moving, sheet: { value: sheet } }, vertexShader: treeVertex, fragmentShader: treeFragment, alphaToCoverage: true,
   }), data.trees.length);
   turn.identity();
   data.trees.forEach(([lat, lon, radius, size], i) => {

@@ -4,6 +4,9 @@ import { handmade, handmadeFragment } from './clay-handmade';
 import { createClayDrop } from './clay-drops';
 import { createClayLandmarks } from './clay-landmarks';
 import { clayey, strokes } from './clay-stuff';
+import { createClouds } from './clouds';
+import { createPokes } from './pokes';
+import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
 import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, lumpy, type ClayProps, type ClayTiles } from './clay';
@@ -83,7 +86,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
     sandClay: { value: new THREE.Texture() }, glacialClay: { value: new THREE.Texture() },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
+    // See `poking` in clay.ts.
+    pokes: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0)) }, pokeWide: { value: 0.03 }, pokeDeep: { value: 0.008 }, dance: { value: new THREE.Vector2() },
   };
+  const pokes = createPokes(uniforms, still);
   const loader = new THREE.TextureLoader();
   const load = async (width: number) => {
     const [day, night] = await Promise.all(['day', 'night'].map(name => loader.loadAsync(`${base}${name}-${width}.jpg`)));
@@ -129,6 +135,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   let backdrop: ReturnType<typeof createBackdrop> | null = null;
   let props: THREE.Group | null = null;
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
+  let clouds: ReturnType<typeof createClouds> | null = null;
+  // Of the drops and landmarks, which move about.
+  let shade: ReturnType<typeof createShadows> | null = null;
+  let peaks: Caster[] = [];
+  // While it is a party the globe turns by itself, and `dance` is how much everything on it dances.
+  let party = false;
   let clayDrops: (THREE.Group | null)[] = [];
 
   const pinGeometry = new THREE.SphereGeometry(1, 16, 12);
@@ -183,7 +195,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   const flashes: Flash[] = [];
   function clayFirework(stop: Stop) {
     const up = ups[stops.indexOf(stop)]!;
-    const size = sizeOf(stop);
+    const size = sizeOf(stop) * (party ? 2 : 1);
     const falling = Math.random() < 0.3;
     const cells = falling ? CONFETTI : FIREWORKS;
     const sprite = new THREE.Sprite(cut!(cells[Math.floor(Math.random() * cells.length)]!));
@@ -208,10 +220,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     const stop = at ?? rigStop;
     if (!stop || still) return;
     if (look === 'clay') { if (cut) clayFirework(stop); return; }
-    if (stop !== rigStop) return;
-    const normal = onGlobe(rigStop.lat, rigStop.lon);
-    const origin = normal.clone().multiplyScalar(standing(rigStop) + POLE * (1 + Math.random() * 0.8) * rig.scale.y)
-      .add(new THREE.Vector3().randomDirection().multiplyScalar(0.05 * rig.scale.y));
+    if (stop !== rigStop && !party) return;
+    const size = sizeOf(stop);
+    const normal = onGlobe(stop.lat, stop.lon);
+    const origin = normal.clone().multiplyScalar(standing(stop) + POLE * (1 + Math.random() * 0.8) * size)
+      .add(new THREE.Vector3().randomDirection().multiplyScalar(0.05 * size));
     const count = 160;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) origin.toArray(positions, i * 3);
@@ -221,7 +234,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       color: palette[Math.floor(Math.random() * palette.length)], size: 3, sizeAttenuation: false,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
-    const speed = 0.045 * rig.scale.y;
+    const speed = 0.045 * size;
     bursts.push({ points, velocity: Array.from({ length: count }, () => new THREE.Vector3().randomDirection().multiplyScalar(speed * (0.6 + Math.random() * 0.4))), down: normal.negate(), age: 0 });
     scene.add(points);
   }
@@ -287,7 +300,44 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         if (gap < nearest) { nearest = gap; best = stop; }
       }
     });
-    if (best) onPick(best);
+    if (look === 'clay') {
+      const at = best as Stop | null;
+      poke(event.clientX - box.left, event.clientY - box.top, at && ups[stops.indexOf(at)]!);
+      // Poking the one you are already watching is only a poke.
+      if (at === rigStop) return;
+    }
+    if (best && !party) onPick(best);
+  }
+
+  const caster = new THREE.Raycaster();
+  const low = new THREE.Vector3();
+  const high = new THREE.Vector3();
+  const met = new THREE.Vector3();
+  const ground = new THREE.Sphere(new THREE.Vector3(), 1 + CLAY_GROUND);
+  /** Pushes in whatever clay is at a point of the screen, or at `known` if that is worked out already. */
+  function poke(x: number, y: number, known: THREE.Vector3 | null) {
+    const now = performance.now();
+    const wide = Math.min(0.09, Math.max(0.024, view.distance * 0.045));
+    if (known) { pokes.press(known, wide, now); return; }
+    caster.setFromCamera(new THREE.Vector2(x / width * 2 - 1, 1 - y / height * 2), camera);
+    const { ray } = caster;
+    const bottom = ray.intersectSphere(ground, new THREE.Vector3());
+    let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
+    if (clouds?.poke(ray, limit, now)) return;
+    // The nearest thing standing in the way, or the ground itself.
+    let up = bottom?.normalize() ?? null;
+    let reach = wide;
+    for (const thing of [...peaks, ...(landmarks?.casters ?? [])]) {
+      low.copy(thing.up).multiplyScalar(ground.radius);
+      high.copy(thing.up).multiplyScalar(ground.radius + thing.tall);
+      if (ray.distanceSqToSegment(low, high, met) > (thing.wide * 0.75) ** 2) continue;
+      const along = met.distanceTo(ray.origin);
+      if (along >= limit) continue;
+      limit = along;
+      up = thing.up;
+      reach = Math.max(wide, thing.wide * 1.2);
+    }
+    if (up) pokes.press(up, reach, now);
   }
 
   let width = 0;
@@ -361,9 +411,19 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       geometry.deleteAttribute('uv');
       geometry.computeBoundingSphere();
       clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
-      props = createProps(data, tiles, sheet, uniforms.key, onGlobe);
+      props = createProps(data, tiles, sheet, uniforms, onGlobe);
       landmarks = createClayLandmarks(onGlobe);
       props.add(landmarks.group);
+      clouds = createClouds(uniforms, still);
+      props.add(clouds.group);
+      const ranges = createShadows(uniforms, data.peaks.length);
+      peaks = data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.019 * size, tall: 0.024 * size }));
+      peaks.forEach((peak, i) => ranges.set(i, peak));
+      const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
+      data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
+      // Each drop has its base, its pole and its ball.
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length);
+      props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
         if (model) { model.visible = false; scene.add(model); }
@@ -419,13 +479,22 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const art = look === 'clay' ? ballArt[index] ?? null : null;
       const model = look === 'clay' ? clayDrops[index] ?? null : null;
       const size = sizeOf(stop);
-      const foot = up.clone().multiplyScalar(standing(stop));
-      masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.setScalar(size)));
+      const push = look === 'clay' ? pokes.at(up) : 0;
+      const beat = uniforms.dance.value;
+      const squash = THREE.MathUtils.clamp(push, -0.6, 1.2) + (look === 'clay' ? beat.x * 0.24 * Math.sin(beat.y + index) : 0);
+      const [thick, high] = [size * (1 + 0.26 * squash), size * (1 - 0.42 * squash)];
+      const foot = up.clone().multiplyScalar(standing(stop) - push * uniforms.pokeDeep.value);
+      masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.set(thick, high, thick)));
       const { progress, arrived } = states[index]!;
       // It comes to rest on the round base, however tall it is.
       const rest = art ? 0.023 : model ? 0.0055 + 0.015 * (model.userData.half as number) : 0.016;
       const y = POLE - (POLE - rest) * progress;
-      pin.position.copy(foot).addScaledVector(up, y * size);
+      pin.position.copy(foot).addScaledVector(up, y * high);
+      if (look === 'clay' && shade) {
+        shade.set(index * 3, { up, wide: 0.036 * size, tall: 0.007 * size });
+        shade.set(index * 3 + 1, { up, wide: 0.0048 * size, tall: y * size });
+        shade.set(index * 3 + 2, { up, wide: 0.026 * size, tall: 0, lift: y * size });
+      }
       pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
       pin.visible = !art && !model && stop !== rigStop;
       const clayDrop = clayDrops[index];
@@ -436,7 +505,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         // A slow hand-turned pose for the featured clay object, held still for reduced motion.
         const turn = !still && stop === rigStop ? Math.floor(performance.now() / 160) * 0.016 : 0;
         clayDrop.rotateY(index * 1.7 + turn);
-        clayDrop.scale.setScalar(0.015 * size);
+        clayDrop.scale.set(0.015 * thick, 0.015 * high, 0.015 * thick);
       }
       heading.copy(camera.position).sub(pin.position).normalize();
       const sprite = ballArt[index];
@@ -444,7 +513,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         sprite.visible = Boolean(art);
         // In front of the mast, far enough that the mast stays behind it when seen from above.
         sprite.position.copy(pin.position).addScaledVector(heading, 0.021 * size);
-        sprite.scale.setScalar(0.041 * size);
+        sprite.scale.set(0.041 * thick, 0.041 * high, 1);
       }
       const sign = signs[index];
       if (!sign) return;
@@ -453,10 +522,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (!sign.visible) return;
       signed.push(up);
       // On top of the mast, as in Times Square.
-      sign.position.copy(foot).addScaledVector(up, (POLE + 0.018) * size);
+      sign.position.copy(foot).addScaledVector(up, (POLE + 0.018) * high);
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
+    if (look === 'clay') landmarks?.casters.forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -472,6 +542,18 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     /** Whether the backdrop is pale, so lettering over it should be dark. */
     get bright() { return bright; },
     recenter() { free = false; zoom = 1; },
+    /** Turns the party on or off. `dancing`, from 0 to 1, is how hard everything dances. */
+    setParty(on: boolean, dancing = 0) {
+      // Off from America, so that the balls land with Europe in view.
+      if (on && !party) goal.lon = -88;
+      party = on;
+      uniforms.dance.value.x = still ? 0 : dancing;
+    },
+    /** A firework over one of the drops in view. */
+    celebrate() {
+      const inView = stops.filter((_stop, index) => facing(ups[index]!));
+      if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
+    },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
     /** Where every ball is, in the order of `stops`. */
     setDrops(next: DropState[]) { states = next; },
@@ -520,6 +602,15 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       clock = now;
       resize(covered);
 
+      pokes.update(now);
+      uniforms.dance.value.y = now / 1000 * Math.PI * 2 * 1.1 % (Math.PI * 400);
+      if (party) {
+        // Round and round, unless someone has taken hold of it.
+        if (!free) { goal.lat = 33; if (!still) goal.lon += delta * 11; }
+        // Further back on a tall, narrow screen, which sees less to either side.
+        goal.distance = Math.min(farthest, camera.aspect < 1 ? 1.9 : 1.2);
+      }
+
       const ease = still ? 1 : 1 - Math.exp(-delta * (pointers.size ? 14 : 2.2));
       const turn = ((((goal.lon - view.lon) % 360) + 540) % 360) - 180;
       // Pull back while travelling a long way, so the move reads as a flight.
@@ -547,6 +638,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
         landmarks?.update(grown());
+        landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
+        clouds?.update(now, camera.position, target, uniforms.dance.value);
         if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }
 
