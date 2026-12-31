@@ -1,11 +1,14 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
-import { localParts, nextMoment, subsolarPoint, type Moment } from './time';
+import { localParts, momentOn, nextMoment, subsolarPoint, type Moment } from './time';
 
 const DROP = 60_000;
 const CELEBRATE = 20_000;
 const PREVIEW = 10_000;
+// The tune that plays as the ball lands: a file name in public/balldrop/, such as 'drop.mp3'.
+// While this is empty there is no sound button.
+const TUNE: string = '';
 
 const page = document.querySelector<HTMLElement>('[data-balldrop]')!;
 const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(`[data-${name}]`)!;
@@ -29,6 +32,12 @@ const preview = find<HTMLButtonElement>('preview');
 const recenter = find<HTMLButtonElement>('recenter');
 const real = find<HTMLButtonElement>('real');
 const clay = find<HTMLButtonElement>('clay');
+const days = find<HTMLSelectElement>('days');
+const dayInput = find<HTMLInputElement>('day');
+const toggle = find<HTMLButtonElement>('toggle');
+const settings = find('settings');
+const share = find<HTMLButtonElement>('share');
+const sound = find<HTMLButtonElement>('sound');
 
 // `?now=2026-12-31T23:59:30-05:00` rehearses any moment.
 const rehearsal = Date.parse(new URLSearchParams(location.search).get('now') ?? '');
@@ -37,6 +46,8 @@ const clock = () => Date.now() + skew;
 
 let mode: 'follow' | 'stay' = 'follow';
 let moment: Moment = 'midnight';
+// Empty means the next time it comes round; otherwise one date, as in 2026-12-31.
+let day = '';
 let chosen: Stop = stops[0]!;
 let favoured: Stop | null = null;
 let previewStarted = 0;
@@ -82,10 +93,13 @@ function zoneTime(time: number, zone: string) {
 
 const span = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+  const away = seconds >= 172_800 ? Math.floor(seconds / 86_400) : 0;
+  const clockFace = [Math.floor(seconds / 3600) - away * 24, Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+  return away ? `${away}d ${clockFace}` : clockFace;
 };
 const rough = (ms: number) => {
   const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes >= 2880) return `${Math.round(minutes / 1440)} days`;
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 };
 
@@ -103,14 +117,24 @@ const say = (element: HTMLElement, text: string) => { if (element.textContent !=
 
 let shownAlso = '';
 let lastFirework = 0;
+let played = '';
+let soundOn = false;
+const tune = TUNE ? new Audio(`${page.dataset.base}${TUNE}`) : null;
+function playTune() {
+  if (!tune) return;
+  tune.currentTime = 0;
+  void tune.play().catch(() => { /* The browser may still be refusing sound. */ });
+}
 
 function update() {
   const now = clock();
   for (const stop of stops) {
     const time = times.get(stop.id);
-    if (time === undefined || (time !== null && now > time + CELEBRATE)) times.set(stop.id, nextMoment(now - CELEBRATE, stop, moment));
+    if (day) { if (time === undefined) times.set(stop.id, momentOn(day, stop, moment)); }
+    else if (time === undefined || (time !== null && now > time + CELEBRATE)) times.set(stop.id, nextMoment(now - CELEBRATE, stop, moment));
   }
-  const queue = stops.filter(stop => times.get(stop.id) !== null).sort((a, b) => times.get(a.id)! - times.get(b.id)!);
+  const queue = stops.filter(stop => { const time = times.get(stop.id); return time != null && now <= time + CELEBRATE; })
+    .sort((a, b) => times.get(a.id)! - times.get(b.id)!);
   const together = (stop: Stop) => queue.filter(other => Math.abs(times.get(other.id)! - times.get(stop.id)!) < 1000);
 
   let featured = chosen;
@@ -119,6 +143,8 @@ function update() {
     featured = favoured && group.includes(favoured) ? favoured : group[0]!;
   }
   const time = times.get(featured.id) ?? null;
+  // A chosen day can already be over.
+  const gone = !previewStarted && time !== null && now > time + CELEBRATE;
 
   let remaining = time === null ? Infinity : time - now;
   let length = DROP;
@@ -128,14 +154,17 @@ function update() {
     if (remaining < -6000) previewStarted = 0;
   }
   const progress = Math.min(1, Math.max(0, 1 - remaining / length));
-  const landed = remaining <= 0;
-  const dropping = remaining <= length;
+  const landed = remaining <= 0 && !gone;
+  const dropping = remaining <= length && !gone;
 
-  say(eyebrow, previewStarted ? 'Preview' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
+  say(eyebrow, previewStarted ? 'Preview' : gone ? 'Already dropped' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
   say(title, featured.name);
   say(subtitle, `${featured.region} · ${featured.object}`);
-  say(countdown, time === null ? '—' : span(remaining));
-  say(local, time === null ? `No ${moment} here for the next two days.` : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
+  say(countdown, time === null || gone ? '—' : span(remaining));
+  say(local, time === null ? `No ${moment} here ${day ? 'that day' : 'for the next two days'}.`
+    : gone ? `It dropped ${zoneTime(time, featured.zone)} there. Pick another day.`
+    : day && !previewStarted ? `Drops ${zoneTime(time, featured.zone)} there`
+    : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
   say(banner, landed && time !== null ? headline(featured, time) : '');
 
   // Other stops dropping at the same instant.
@@ -172,8 +201,14 @@ function update() {
   const sun = subsolarPoint(now);
   globe.setSun(sun.lat, sun.lon);
   globe.setMidnight(((-(now % 86_400_000) / 240_000 + 540) % 360) - 180);
-  globe.aim(featured, previewStarted || remaining < 90_000 ? 0.34 : 1.15);
+  globe.aim(featured, previewStarted || (!gone && remaining < 90_000) ? 0.34 : 1.15);
   globe.drop(featured, progress);
+  // The tune plays once, and only for the place in view.
+  const arrival = landed && remaining > -CELEBRATE ? `${featured.id} ${previewStarted || time}` : '';
+  if (arrival && arrival !== played) {
+    played = arrival;
+    if (soundOn) playTune();
+  }
   if (landed && remaining > -CELEBRATE && performance.now() - lastFirework > 450) {
     lastFirework = performance.now();
     globe.firework();
@@ -187,6 +222,7 @@ function frame() {
   if (globe) {
     const narrow = window.innerWidth <= 720;
     globe.render(narrow ? panel.offsetHeight : 0);
+    page.classList.toggle('bright', globe.bright);
     const stop = shown();
     const at = globe.labelAt(stop);
     label.hidden = !at || Boolean(banner.textContent);
@@ -213,6 +249,56 @@ function setMoment() {
 }
 when.addEventListener('change', setMoment);
 clockInput.addEventListener('change', setMoment);
+function setDay() {
+  dayInput.hidden = days.value !== 'pick';
+  if (!dayInput.hidden && !dayInput.value) {
+    const today = new Date(clock());
+    dayInput.value = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  }
+  day = dayInput.hidden ? '' : dayInput.value;
+  previewStarted = 0;
+  times.clear();
+  update();
+}
+days.addEventListener('change', setDay);
+dayInput.addEventListener('change', setDay);
+
+// Settings start open on a wide screen and folded away on a phone.
+function showSettings(open: boolean) {
+  settings.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+}
+toggle.addEventListener('click', () => showSettings(settings.hidden));
+showSettings(window.innerWidth > 720);
+
+// A link that opens on this place, and on the day and time if they are not the usual ones.
+share.addEventListener('click', async () => {
+  const stop = shown();
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('place', stop.id);
+  if (moment !== 'midnight') url.searchParams.set('at', moment);
+  if (day) url.searchParams.set('day', day);
+  try {
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `Ball Drop: ${stop.name}`, url: url.href });
+    else {
+      await navigator.clipboard.writeText(url.href);
+      share.textContent = 'Link copied';
+      setTimeout(() => { share.textContent = 'Share'; }, 2500);
+    }
+  } catch (error) {
+    // Closing the share sheet is not a failure.
+    if ((error as Error).name !== 'AbortError') find('problem').textContent = `Copy this link: ${url.href}`;
+  }
+});
+
+sound.hidden = !tune;
+sound.addEventListener('click', () => {
+  soundOn = !soundOn;
+  sound.setAttribute('aria-pressed', String(soundOn));
+  sound.textContent = soundOn ? 'Sound on' : 'Sound off';
+  // Playing it on the tap is what lets a phone play it again later.
+  if (soundOn) playTune(); else tune?.pause();
+});
 real.addEventListener('click', () => setLook('real'));
 clay.addEventListener('click', () => setLook('clay'));
 // Clay unless the link (`?look=real`) or an earlier choice says otherwise.
@@ -222,6 +308,16 @@ setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 're
 preview.addEventListener('click', () => { previewStarted = performance.now(); globe?.recenter(); update(); });
 recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
 page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
+
+// A shared link picks up where it was sent from.
+const link = new URLSearchParams(location.search);
+const sentTime = link.get('at') ?? '';
+if (/^(sunrise|noon|sunset)$/.test(sentTime)) { when.value = sentTime; setMoment(); }
+else if (/^([01]\d|2[0-3]):[0-5]\d$/.test(sentTime)) { when.value = 'clock'; clockInput.value = sentTime; setMoment(); }
+const sentDay = link.get('day') ?? '';
+if (/^\d{4}-\d{2}-\d{2}$/.test(sentDay)) { days.value = 'pick'; dayInput.value = sentDay; setDay(); }
+const sentPlace = stops.find(stop => stop.id === link.get('place'));
+if (sentPlace) choose(sentPlace);
 
 update();
 requestAnimationFrame(frame);

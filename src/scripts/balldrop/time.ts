@@ -48,14 +48,18 @@ const offset = (time: number, zone: string) => {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(time / 1000) * 1000;
 };
 
+/** The instant clocks in `zone` read a given date and time. */
+function instant(zone: string, year: number, month: number, day: number, hour: number, minute: number): number {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  // Two passes settle the offset when a clock change falls between the guess and the answer.
+  return wall - offset(wall - offset(wall, zone), zone);
+}
+
 /** The next instant at or after `after` when clocks in `zone` read hour:minute. */
 function nextClockTime(after: number, zone: string, hour: number, minute: number): number {
   const today = parts(after, zone);
   for (let ahead = 0; ahead < 3; ahead++) {
-    const wall = Date.UTC(today.year, today.month - 1, today.day + ahead, hour, minute);
-    // Two passes settle the offset when a clock change falls between the guess and the answer.
-    let time = wall - offset(wall, zone);
-    time = wall - offset(time, zone);
+    const time = instant(zone, today.year, today.month, today.day + ahead, hour, minute);
     if (time >= after) return time;
   }
   return after + DAY;
@@ -83,6 +87,22 @@ export function nextMoment(after: number, place: { zone: string; lat: number; lo
   if (moment === 'sunrise' || moment === 'sunset') return nextHorizonCrossing(after, place.lat, place.lon, moment === 'sunrise');
   const [hour, minute] = moment === 'midnight' ? [0, 0] : moment === 'noon' ? [12, 0] : moment.split(':').map(Number);
   return nextClockTime(after, place.zone, hour!, minute!);
+}
+
+/**
+ * The drop belonging to one date (`2026-12-31`) there. Midnight is the one that ends the day, so New
+ * Year's Eve is picked as December 31. Null where the sun does not rise or set that day.
+ */
+export function momentOn(date: string, place: { zone: string; lat: number; lon: number }, moment: Moment): number | null {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  if (moment === 'sunrise' || moment === 'sunset') {
+    const start = instant(place.zone, year, month, day, 0, 0);
+    const time = nextHorizonCrossing(start, place.lat, place.lon, moment === 'sunrise');
+    return time !== null && time < instant(place.zone, year, month, day + 1, 0, 0) ? time : null;
+  }
+  if (moment === 'midnight') return instant(place.zone, year, month, day + 1, 0, 0);
+  const [hour, minute] = moment === 'noon' ? [12, 0] : moment.split(':').map(Number);
+  return instant(place.zone, year, month, day, hour!, minute!);
 }
 
 export const localParts = parts;

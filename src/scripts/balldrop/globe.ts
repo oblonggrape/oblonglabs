@@ -1,7 +1,7 @@
 // The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
 import type { Stop } from '../../data/balldrop';
-import { CLAY_GROUND, clayFragment, clayVertex, createSky, dot, lumpy, pieceColors } from './clay';
+import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, type ClayProps } from './clay';
 
 const RAD = Math.PI / 180;
 const POLE = 0.09;
@@ -69,9 +69,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   // Imagery: a small pair first so there is something to see, then the sharp pair.
   const uniforms = {
     dayMap: { value: new THREE.Texture() }, nightMap: { value: new THREE.Texture() }, sun: { value: new THREE.Vector3(1, 0, 0) },
-    piecesA: { value: new THREE.Texture() }, piecesB: { value: new THREE.Texture() }, pieceColors: { value: pieceColors },
+    shapeMap: { value: new THREE.Texture() }, colorMap: { value: new THREE.Texture() }, smearNormal: { value: new THREE.Texture() },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
-    smearNormal: { value: new THREE.Texture() }, seaNormal: { value: new THREE.Texture() }, dentTone: { value: new THREE.Texture() },
   };
   const loader = new THREE.TextureLoader();
   const load = async (width: number) => {
@@ -103,7 +102,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   let clayLoading: Promise<void> | null = null;
   let wanted: Look = 'real';
   let look: Look = 'real';
-  let ground = 1;
+  // How far from the centre the clay ground is under each stop.
+  let feet: ClayProps['feet'] = {};
+  const standing = (stop: Stop) => (look === 'clay' ? feet[stop.id] ?? 1 + CLAY_GROUND : 1);
+  let bright = false;
 
   const sky = new Float32Array(1800 * 3);
   for (let i = 0; i < sky.length; i += 3) new THREE.Vector3().randomDirection().multiplyScalar(60).toArray(sky, i);
@@ -113,7 +115,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   const stars = new THREE.PointsMaterial({ color: 0x9fb4d8, size: 1.4, sizeAttenuation: false });
   const starField = new THREE.Points(skyGeometry, stars);
   scene.add(camera, starField);
-  let claySky: ReturnType<typeof createSky> | null = null;
+  let backdrop: ReturnType<typeof createBackdrop> | null = null;
+  let props: THREE.Group | null = null;
 
   // The meridian where mean solar time is midnight right now.
   const midnightLine = new THREE.Line(
@@ -124,7 +127,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   // The same line in clay is a rolled yellow cord.
   const cord = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 37 }, (_, i) => onGlobe(i * 5 - 90, 0))), 180, 0.0022, 8),
-    new THREE.MeshStandardMaterial({ color: 0xfbc02d, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xe8503a, roughness: 0.9 }),
   );
   cord.visible = false;
   scene.add(cord);
@@ -143,7 +146,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   });
 
   const lamp = new THREE.DirectionalLight(0xffffff, 1.5);
-  scene.add(lamp, new THREE.AmbientLight(0xffffff, 0.6));
+  const glow = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(lamp, glow);
 
   // The pole and ball for the featured stop.
   const rig = new THREE.Group();
@@ -166,7 +170,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   function firework() {
     if (!rigStop || still) return;
     const normal = onGlobe(rigStop.lat, rigStop.lon);
-    const origin = normal.clone().multiplyScalar(ground + POLE * (1 + Math.random() * 0.8) * rig.scale.y)
+    const origin = normal.clone().multiplyScalar(standing(rigStop) + POLE * (1 + Math.random() * 0.8) * rig.scale.y)
       .add(new THREE.Vector3().randomDirection().multiplyScalar(0.05 * rig.scale.y));
     const count = 160;
     const positions = new Float32Array(count * 3);
@@ -257,50 +261,65 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       farthest = 1.08 / Math.sin(half) - 1;
     }
     // Lift the globe clear of a panel that covers the bottom of the screen.
-    camera.setViewOffset(width, height, 0, covered / 2, width, height);
+    // Open settings cover most of a phone, so stop short of pushing the drop off the top.
+    camera.setViewOffset(width, height, 0, Math.min(covered, height * 0.46) / 2, width, height);
   }
 
   function loadClay() {
-    const names = ['clay-pieces-a.jpg', 'clay-pieces-b.jpg', 'smear-normal.jpg', 'sea-normal.jpg', 'dent-tone.jpg', 'sky.jpg', 'sun.png'];
-    clayLoading ??= Promise.all(names.map(name => loader.loadAsync(`${base}${name}`))).then(textures => {
-      const [a, b, smear, sea, dents, wall, face] = textures as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
-      for (const texture of [smear, sea, dents]) {
-        texture.wrapS = texture.wrapT = texture === dents ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
+    clayLoading ??= Promise.all([
+      ...['clay-shape.webp', 'clay-color.webp', 'smear-normal.jpg'].map(name => loader.loadAsync(`${base}${name}`)),
+      fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json(); }),
+    ] as const).then(loaded => {
+      const [shape, colour, smear, data] = loaded as unknown as [THREE.Texture, THREE.Texture, THREE.Texture, ClayProps];
+      for (const texture of [shape, colour, smear]) {
+        // The maps wrap east to west; the scanned surface repeats both ways.
+        texture.wrapS = THREE.RepeatWrapping;
         texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
       }
-      // The piece maps wrap east to west, and are read without mipmaps so the edges stay put.
-      for (const texture of [a, b]) {
-        texture.wrapS = THREE.RepeatWrapping;
-        texture.generateMipmaps = false;
-        texture.minFilter = THREE.LinearFilter;
-      }
-      wall.colorSpace = face.colorSpace = THREE.SRGBColorSpace;
-      uniforms.piecesA.value = a;
-      uniforms.piecesB.value = b;
+      smear.wrapT = THREE.RepeatWrapping;
+      colour.colorSpace = THREE.SRGBColorSpace;
+      uniforms.shapeMap.value = shape;
+      uniforms.colorMap.value = colour;
       uniforms.smearNormal.value = smear;
-      uniforms.seaNormal.value = sea;
-      uniforms.dentTone.value = dents;
       for (const { clay } of pinLooks) clay.normalMap = smear;
-      claySky = createSky(wall, face, smear);
-      claySky.group.visible = false;
-      camera.add(claySky.group);
-      clayEarth = new THREE.Mesh(new THREE.SphereGeometry(1, 512, 256), new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: clayFragment }));
-      scene.add(clayEarth);
+      feet = data.feet;
+
+      // A cube blown up into a ball, so the clay is as detailed at the poles as anywhere. Phones get fewer corners.
+      const cuts = window.matchMedia('(pointer: coarse)').matches ? 170 : 280;
+      const geometry = new THREE.BoxGeometry(2, 2, 2, cuts, cuts, cuts);
+      const corners = geometry.getAttribute('position') as THREE.BufferAttribute;
+      const corner = new THREE.Vector3();
+      for (let i = 0; i < corners.count; i++) {
+        corner.fromBufferAttribute(corners, i).normalize();
+        corners.setXYZ(i, corner.x, corner.y, corner.z);
+      }
+      geometry.deleteAttribute('normal');
+      geometry.deleteAttribute('uv');
+      geometry.computeBoundingSphere();
+      clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: clayFragment }));
+      props = createProps(data, uniforms.key, onGlobe);
+      backdrop = createBackdrop();
+      backdrop.mesh.visible = clayEarth.visible = props.visible = false;
+      camera.add(backdrop.mesh);
+      scene.add(clayEarth, props);
     }).catch(error => { clayLoading = null; throw error; });
     return clayLoading;
   }
   function apply(next: Look) {
     if (next === 'real') sharpen();
     starField.visible = next !== 'clay';
-    if (claySky) claySky.group.visible = next === 'clay';
     look = next;
     const clay = look === 'clay';
-    ground = clay ? 1 + CLAY_GROUND : 1;
     realEarth.visible = air.visible = !clay;
     if (clayEarth) clayEarth.visible = clay;
+    if (props) props.visible = clay;
+    if (backdrop) backdrop.mesh.visible = clay;
+    if (!clay) bright = false;
+    lamp.intensity = clay ? 2.3 : 1.5;
+    glow.intensity = clay ? 1.7 : 0.6;
     midnightLine.visible = !clay;
     cord.visible = clay;
-    cord.scale.setScalar(ground + 0.004);
+    cord.scale.setScalar(1.022);
     for (const material of [ballMaterial, pole.material, cord.material]) {
       material.normalMap = clay ? uniforms.smearNormal.value : null;
       material.needsUpdate = true;
@@ -308,7 +327,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     pins.forEach((pin, index) => {
       pin.geometry = clay ? clayPinGeometry : pinGeometry;
       pin.material = pinLooks[index]![look];
-      pin.position.copy(onGlobe(stops[index]!.lat, stops[index]!.lon, ground + 0.001));
+      pin.position.copy(onGlobe(stops[index]!.lat, stops[index]!.lon, standing(stops[index]!) + 0.001));
     });
     // A wooden peg and a hand-rolled ball in place of steel and crystal.
     pole.material.color.set(clay ? 0xc08a55 : 0xcfd8e8);
@@ -332,6 +351,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (wanted === next) apply(next);
     },
     get free() { return free; },
+    /** Whether the backdrop is pale, so lettering over it should be dark. */
+    get bright() { return bright; },
     recenter() { free = false; zoom = 1; },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
     setMidnight(lon: number) { midnightLine.rotation.y = cord.rotation.y = lon * RAD; },
@@ -346,7 +367,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (!stop) { rigStop = null; return; }
       if (stop !== rigStop) {
         rigStop = stop;
-        rig.position.copy(onGlobe(stop.lat, stop.lon, ground));
+        rig.position.copy(onGlobe(stop.lat, stop.lon, standing(stop)));
         rig.quaternion.setFromUnitVectors(UP, onGlobe(stop.lat, stop.lon));
         ballMaterial.color.set(stop.color);
         ballMaterial.emissive.set(stop.color).multiplyScalar(look === 'clay' ? 0.22 : 0.55);
@@ -366,7 +387,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
-      const point = onGlobe(stop.lat, stop.lon, ground + (POLE + 0.006) * rig.scale.y);
+      const point = onGlobe(stop.lat, stop.lon, standing(stop) + (POLE + 0.006) * rig.scale.y);
       return facing(onGlobe(stop.lat, stop.lon)) ? project(point) : null;
     },
     render(covered: number) {
@@ -375,7 +396,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (look === 'clay' && !still && !pointers.size && now - clock < 1000 / 12) return;
       if (look === 'clay' && !still) uniforms.boil.value.setScalar((Math.floor(now / 250) % 3) * 0.035);
       const delta = Math.min(0.1, (now - clock) / 1000);
-      const seconds = still ? 0 : now / 1000;
       clock = now;
       resize(covered);
 
@@ -403,15 +423,16 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       // Up close the cord would cross in front of the drop.
       cord.visible = look === 'clay' && view.distance > 0.6;
       if (look === 'clay') {
-        // Studio light from above the camera's left shoulder.
+        // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-        lamp.position.addScaledVector(camera.up, view.distance * 0.8).addScaledVector(right, -view.distance * 0.8);
-        uniforms.key.value.copy(lamp.position).normalize();
-        claySky?.update(camera.aspect, seconds, target.dot(uniforms.sun.value));
+        uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
+        lamp.position.copy(uniforms.key.value).multiplyScalar(10);
+        if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }
 
       for (const pin of pins) pin.scale.setScalar(Math.min(0.009, camera.position.distanceTo(pin.position) * 0.0045));
-      rig.scale.setScalar(Math.max(1, view.distance / 0.55));
+      // The drop grows as you pull back so it stays visible, without covering the country under it.
+      rig.scale.setScalar(Math.max(1, view.distance / (look === 'clay' ? 0.8 : 0.55)));
       ball.rotation.y += delta * 0.8;
 
       for (let i = bursts.length - 1; i >= 0; i--) {
