@@ -85,7 +85,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   };
   // Phones get the middle size: the largest pair needs several hundred MB of graphics memory.
   const sharp = renderer.capabilities.maxTextureSize >= 8192 && !window.matchMedia('(pointer: coarse)').matches ? 8192 : 4096;
-  const ready = load(2048).then(() => { void load(sharp); });
+  const ready = load(2048);
+  // The sharp pair is only worth downloading once someone looks at the real globe.
+  let sharpened = false;
+  const sharpen = () => {
+    if (sharpened) return;
+    sharpened = true;
+    void ready.then(() => load(sharp));
+  };
 
   const realEarth = new THREE.Mesh(new THREE.SphereGeometry(1, 192, 96), new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: earthShader }));
   const air = new THREE.Mesh(new THREE.SphereGeometry(1.05, 96, 48), new THREE.ShaderMaterial({
@@ -283,6 +290,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     return clayLoading;
   }
   function apply(next: Look) {
+    if (next === 'real') sharpen();
     starField.visible = next !== 'clay';
     if (claySky) claySky.group.visible = next === 'clay';
     look = next;

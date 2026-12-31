@@ -60,11 +60,17 @@ try {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
 }
 
-function setLook(look: Look) {
+function setLook(look: Look, remember = true) {
   real.setAttribute('aria-pressed', String(look === 'real'));
   clay.setAttribute('aria-pressed', String(look === 'clay'));
-  try { localStorage.setItem('balldrop-look', look); } catch { /* Remembering the choice is optional. */ }
-  globe?.setLook(look).catch(() => { find('problem').textContent = 'The clay globe did not load. Try the switch again.'; });
+  if (remember) {
+    try { localStorage.setItem('balldrop-look', look); } catch { /* Remembering the choice is optional. */ }
+  }
+  // The canvas stays hidden until the first look is ready, so one globe never flashes into the other.
+  globe?.setLook(look).then(() => canvas.classList.add('ready'), () => {
+    find('problem').textContent = 'The clay globe did not load. Reload the page to try again.';
+    setLook('real', false);
+  });
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -209,10 +215,10 @@ when.addEventListener('change', setMoment);
 clockInput.addEventListener('change', setMoment);
 real.addEventListener('click', () => setLook('real'));
 clay.addEventListener('click', () => setLook('clay'));
-// `?look=clay` links straight to a look; otherwise the last choice is kept.
+// Clay unless the link (`?look=real`) or an earlier choice says otherwise.
 let remembered: string | null = null;
 try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage may be blocked. */ }
-if ((new URLSearchParams(location.search).get('look') ?? remembered) === 'clay') setLook('clay');
+setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 'real' ? 'real' : 'clay', false);
 preview.addEventListener('click', () => { previewStarted = performance.now(); globe?.recenter(); update(); });
 recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
 page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
