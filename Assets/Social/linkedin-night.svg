@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="2700" viewBox="0 0 1080 1350">
+<rect width="1080" height="1350" fill="#000000"/>
+<g transform="translate(-23.935311414060422 -69.4445335471799) scale(6.682705159048384)"><rect x="15" y="31" width="63" height="29" rx="14.5" fill="#FBC02D" transform="rotate(-25 46 45)"/><rect x="30" y="56" width="63" height="29" rx="14.5" fill="#FFFFFF" transform="rotate(-25 61 70)"/></g>
+<g font-family="Arial, Helvetica, sans-serif" fill="#FFFFFF">
+<g font-size="92" letter-spacing="-4.1">
+<text x="84" y="724">Technology at its best</text>
+<text x="84" y="826">leaves us more room</text>
+<text x="84" y="928">to express, explore</text>
+<text x="84" y="1030">and create<tspan fill="#FBC02D">.</tspan></text>
+</g>
+<rect x="88" y="1158" width="904" height="2"/>
+<text x="87" y="1242" font-size="52" font-weight="700" letter-spacing="-2.86">oblong grape</text>
+<text x="992" y="1242" font-size="28" text-anchor="end">oblonggrape.com</text>
+</g>
+</svg>
