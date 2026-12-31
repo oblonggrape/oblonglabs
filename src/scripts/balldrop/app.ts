@@ -23,7 +23,6 @@ const also = find('also');
 const upcoming = find('upcoming');
 const banner = find('banner');
 const label = find('label');
-const parkTags = find('parks');
 const follow = find<HTMLButtonElement>('follow');
 const stay = find<HTMLButtonElement>('stay');
 const when = find<HTMLSelectElement>('when');
@@ -231,15 +230,6 @@ function frame() {
       say(label, stop.name);
       label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
     }
-    const names = globe.parkNames();
-    while (parkTags.children.length < names.length) parkTags.append(Object.assign(document.createElement('div'), { className: 'label park' }));
-    Array.from(parkTags.children as HTMLCollectionOf<HTMLElement>).forEach((tag, i) => {
-      const park = names[i];
-      tag.hidden = !park;
-      if (!park) return;
-      say(tag, park.name);
-      tag.style.transform = `translate(${park.x}px, ${park.y}px) translate(-50%, -50%)`;
-    });
   }
   update();
   requestAnimationFrame(frame);

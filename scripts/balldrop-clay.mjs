@@ -2,13 +2,12 @@
 // and where the little mountains and trees stand.
 // Usage: node scripts/balldrop-clay.mjs [folder of clay art]
 //
-// The folder holds tiles/, square repeating pictures of coloured clay (TILES below, .png), trees/, the
-// sheets of six clay trees on white paper, and parks/, one picture of each park in src/data/parks.ts. Leave it out to keep the ones the page already has.
+// The folder holds tiles/, square repeating pictures of coloured clay (TILES below, .png), and trees/, the
+// sheets of six clay trees on white paper. Leave it out to keep the ones the page already has.
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { stops } from '../src/data/balldrop.ts';
-import { apart as far, parks, reach } from '../src/data/parks.ts';
 
 const folder = fileURLToPath(new URL('../public/balldrop/', import.meta.url));
 const W = 4096;
@@ -353,8 +352,6 @@ console.log('Wrote clay-shape.webp and clay-mix.webp');
 const round = value => Math.round(value * 1e5) / 1e5;
 const ground = (lat, lng) => round(1 + height[indexOf(lat, lng)]);
 const clear = (lat, lng, gap) => stops.every(stop => Math.hypot((stop.lon - lng) * Math.cos(lat * RAD), stop.lat - lat) > gap);
-// Nothing tall stands over a park's picture.
-const unparked = (lat, lng, margin) => parks.every((park, n) => far(lat, lng, park) > reach[n] + margin);
 
 // Ranges of grey stone rather than brown, named by where they start.
 const grey = new Set(['62,-150', '44.3,7', '42.8,-1', '60.5,8', '49.2,20', '43.5,41', '35.6,137.8', '-45.5,168']);
@@ -367,7 +364,7 @@ for (const [size, ...corners] of ranges) {
     for (const [row, aside] of rows.entries()) {
       const lat = point.lat - (point.east / along) * aside + between(-0.3, 0.3);
       const lng = point.lon + (point.north / along) * aside / Math.max(0.3, Math.cos(point.lat * RAD)) + between(-0.3, 0.3);
-      if (!land[indexOf(lat, lng)] || !clear(lat, lng, 1.3) || !unparked(lat, lng, 0.6)) continue;
+      if (!land[indexOf(lat, lng)] || !clear(lat, lng, 1.3)) continue;
       const big = size * between(0.8, 1.15) * (row ? 0.65 : 1);
       peaks.push([round(lat), round(lng), ground(lat, lng), round(big), big > 0.62 ? 1 : 0, stone]);
     }
@@ -390,7 +387,7 @@ function scatter(south, north, gap, place) {
 // Two stands of special ones: [kind, latitude, longitude, how far across in degrees, size].
 const groves = [[SEQUOIA, 38, -119.8, 1.7, 1.2], [CHERRY, 35.4, 136, 1.6, 0.95], [CHERRY, 36.6, 139.2, 1.3, 0.95]];
 scatter(-55, 70, 0.46, (y, x, i) => {
-  if (coast[i] < 4 || water[i] > 0 || !clear(y, x, 0.9) || !unparked(y, x, 0.7)) return;
+  if (coast[i] < 4 || water[i] > 0 || !clear(y, x, 0.9)) return;
   const [column, row] = [i % W, Math.floor(i / W)];
   const grove = groves.find(([, lat, lng, across]) => Math.hypot((x - lng) * Math.cos(lat * RAD), y - lat) < across + bumps(column, row, 60) * 1.2);
   if (grove) {
@@ -434,7 +431,6 @@ const PICKS = [
   ['05_flowering_species', 0], // cherry blossom
 ];
 const CELL = 256;
-const PARK = 384;
 
 /** A square tile whose edges have been cross-faded with itself shifted by half, so repeats leave no line. */
 async function tile(file) {
@@ -537,12 +533,4 @@ if (art) {
   await sharp({ create: { width: 4 * CELL, height: 2 * CELL, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(cells).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(`${folder}clay-trees.webp`);
   console.log('Wrote clay-trees.webp');
-  // The parks, eight to a row.
-  const pictures = await Promise.all(parks.map(async (park, n) => ({
-    input: await sharp(`${art}/parks/${park.file}.png`).resize(PARK, PARK).removeAlpha().png().toBuffer(),
-    left: (n % 8) * PARK, top: Math.floor(n / 8) * PARK,
-  })));
-  await sharp({ create: { width: 8 * PARK, height: 7 * PARK, channels: 3, background: '#4a6b3a' } })
-    .composite(pictures).webp({ quality: 72, effort: 6 }).toFile(`${folder}clay-parks.webp`);
-  console.log(`Wrote clay-parks.webp: ${parks.length} parks`);
 }

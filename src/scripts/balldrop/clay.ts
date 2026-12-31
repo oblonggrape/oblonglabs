@@ -1,7 +1,6 @@
 // The modelling-clay look: a raised clay globe with little mountains and trees, on a plain studio backdrop.
 // scripts/balldrop-clay.mjs makes its maps.
 import * as THREE from 'three';
-import { parks, reach } from '../../data/parks';
 
 /** How far clay land stands above the sea, as a share of the globe's radius. */
 export const CLAY_GROUND = 0.012;
@@ -66,8 +65,6 @@ export const clayFragment = `
   uniform sampler2D shapeMap; uniform sampler2D mixMap;
   uniform sampler2D seaClay; uniform sampler2D landClay; uniform sampler2D dryClay; uniform sampler2D rockClay; uniform sampler2D snowClay;
   uniform sampler2D coastClay; uniform sampler2D forestClay; uniform sampler2D sandClay; uniform sampler2D glacialClay;
-  uniform sampler2D parkIndex; uniform sampler2D parkArt; uniform float parksReady;
-  uniform vec4 parkAt[${parks.length}];
   uniform vec3 boil;
   varying vec3 vWorld;
   ${common}
@@ -158,32 +155,6 @@ export const clayFragment = `
     // The slab presses a crease into the sea where they meet.
     sea *= mix(0.7, 1.0, smoothstep(0.0, 4.0, -inland));
     vec3 color = mix(sea, ground, land);
-
-    // A park's own picture, pressed into the ground where it is, with a torn edge.
-    float found = floor(textureLod(parkIndex, uv, 0.0).r * 255.0 + 0.5);
-    if (found > 0.5 && parksReady > 0.5) {
-      int k = int(found) - 1;
-      vec3 centre = parkAt[k].xyz;
-      float far = abs(parkAt[k].w);
-      vec3 across_ = normalize(vec3(centre.z, 0.0, -centre.x));
-      vec3 upward = cross(centre, across_);
-      vec2 q = vec2(dot(dir - centre, across_), dot(dir - centre, upward)) / far;
-      float torn = length(q) + (noise(dir * 110.0) - 0.5) * 0.36 + (noise(dir * 320.0) - 0.5) * 0.12;
-      float cover = 1.0 - smoothstep(0.84, 0.96, torn);
-      float shadowed = (1.0 - smoothstep(0.96, 1.16, torn)) * (1.0 - cover);
-      if (parkAt[k].w > 0.0) { cover *= land; shadowed *= land; }
-      // The piece is pressed on, so it leaves a soft shadow round its edge.
-      color *= 1.0 - 0.3 * shadowed;
-      if (cover > 0.001) {
-        vec2 cell = vec2(float(k - (k / 8) * 8), float(6 - k / 8));
-        vec2 size = vec2(8.0, 7.0);
-        vec3 ex = dFdx(dir); vec3 ey = dFdy(dir);
-        vec2 gx = vec2(dot(ex, across_), dot(ex, upward)) * 0.5 / far / size;
-        vec2 gy = vec2(dot(ey, across_), dot(ey, upward)) * 0.5 / far / size;
-        vec3 art = textureGrad(parkArt, (cell + clamp(q * 0.5 + 0.5, 0.004, 0.996)) / size, gx, gy).rgb;
-        color = mix(color, art * 1.12, cover);
-      }
-    }
     // Shade collects in the creases, where the clay is lower than what surrounds it.
     float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
     color *= 1.0 - 0.3 * clamp(hollow / 0.004, 0.0, 1.0) * land;
@@ -351,34 +322,6 @@ export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Text
   trees.frustumCulled = false;
   group.add(trees);
   return group;
-}
-
-/**
- * Which park lies at each point of the world (0 for none), as a small map, and where each one is: its
- * centre and how far it reaches, negative for a park of the sea.
- */
-export function parkMap(place: (lat: number, lon: number, radius?: number) => THREE.Vector3) {
-  const [width, height] = [1024, 512];
-  const index = new Uint8Array(width * height);
-  const best = new Float32Array(width * height).fill(Infinity);
-  const centres = parks.map((park, n) => {
-    const centre = place(park.lat, park.lon);
-    // A little further than the picture, so its torn edge is never cut square.
-    const around = reach[n]! * 1.3;
-    const stretch = 1 / Math.cos(park.lat * Math.PI / 180);
-    for (let y = Math.floor((park.lat - around + 90) / 180 * height); y <= (park.lat + around + 90) / 180 * height; y++) {
-      for (let x = Math.floor((park.lon - around * stretch + 180) / 360 * width); x <= (park.lon + around * stretch + 180) / 360 * width; x++) {
-        const distance = centre.distanceTo(place((y + 0.5) / height * 180 - 90, (x + 0.5) / width * 360 - 180)) / (reach[n]! * Math.PI / 180);
-        const at = y * width + ((x % width) + width) % width;
-        if (distance < 1.35 && distance < best[at]!) { best[at] = distance; index[at] = n + 1; }
-      }
-    }
-    return new THREE.Vector4(centre.x, centre.y, centre.z, reach[n]! * Math.PI / 180 * (park.sea ? -1 : 1));
-  });
-  const texture = new THREE.DataTexture(index, width, height, THREE.RedFormat, THREE.UnsignedByteType);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.needsUpdate = true;
-  return { texture, centres };
 }
 
 /** A ball that has been rolled by hand, so not quite round. */

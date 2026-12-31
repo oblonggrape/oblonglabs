@@ -1,8 +1,7 @@
 // The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
 import type { Stop } from '../../data/balldrop';
-import { apart, parks } from '../../data/parks';
-import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, parkMap, type ClayProps, type ClayTiles } from './clay';
+import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, dot, lumpy, type ClayProps, type ClayTiles } from './clay';
 
 const RAD = Math.PI / 180;
 const POLE = 0.09;
@@ -75,8 +74,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
     sandClay: { value: new THREE.Texture() }, glacialClay: { value: new THREE.Texture() },
-    parkIndex: { value: new THREE.Texture() }, parkArt: { value: new THREE.Texture() }, parksReady: { value: 0 },
-    parkAt: { value: parks.map(() => new THREE.Vector4()) },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
   };
   const loader = new THREE.TextureLoader();
@@ -318,16 +315,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       backdrop.mesh.visible = clayEarth.visible = props.visible = false;
       camera.add(backdrop.mesh);
       scene.add(clayEarth, props);
-      // The parks are a big picture, so they arrive after the globe is already there.
-      const map = parkMap(onGlobe);
-      uniforms.parkIndex.value = map.texture;
-      uniforms.parkAt.value = map.centres;
-      loader.loadAsync(`${base}clay-parks.webp`).then(art => {
-        art.colorSpace = THREE.SRGBColorSpace;
-        art.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        uniforms.parkArt.value = art;
-        uniforms.parksReady.value = 1;
-      }).catch(() => {});
     }).catch(error => { clayLoading = null; throw error; });
     return clayLoading;
   }
@@ -410,13 +397,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const y = POLE - (POLE - 0.014) * progress;
       ball.position.y = y;
       picture.position.y = y;
-    },
-    /** Names of the parks in view, once you're close enough to make out their pictures. */
-    parkNames() {
-      if (look !== 'clay' || !uniforms.parksReady.value || view.distance > 1.15) return [];
-      const within = 8 + view.distance * 14;
-      return parks.filter(park => apart(view.lat, view.lon, park) < within && facing(onGlobe(park.lat, park.lon)))
-        .map(park => ({ name: park.name, ...project(onGlobe(park.lat, park.lon, 1 + CLAY_GROUND + 0.004)) }));
     },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
