@@ -29,6 +29,7 @@ npm run preview
 - `src/components/`: shared logo, wordmark, branding, navigation, footer and product list.
 - `src/data/site.ts`: products, optional URLs, screenshot paths, platforms, status, contact and GitHub link. Unset fields do not produce fake links.
 - `src/data/videos.ts`: the videos on the OGTV page, newest first.
+- `src/pages/balldrop.astro`: the year-round ball drop globe. Stops are listed in `src/data/balldrop.ts`; the globe and timing code is in `src/scripts/balldrop/`. Its Earth textures come from NASA imagery via `scripts/balldrop-textures.mjs`.
 - `src/brand/mark.svg`: canonical logo geometry.
 - `src/brand/colors.ts`: exact runtime palette, accessible semantic themes and shuffled selection algorithm.
 - `src/scripts/brand.ts`: site-wide theme application and gesture guards; no framework or network calls.

@@ -1,0 +1,223 @@
+// Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
+import { stops, type Stop } from '../../data/balldrop';
+import { createGlobe, type Look } from './globe';
+import { localParts, nextMoment, subsolarPoint, type Moment } from './time';
+
+const DROP = 60_000;
+const CELEBRATE = 20_000;
+const PREVIEW = 10_000;
+
+const page = document.querySelector<HTMLElement>('[data-balldrop]')!;
+const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(`[data-${name}]`)!;
+const canvas = find<HTMLCanvasElement>('canvas');
+const panel = find('panel');
+const eyebrow = find('eyebrow');
+const title = find('title');
+const subtitle = find('subtitle');
+const countdown = find('countdown');
+const local = find('local');
+const also = find('also');
+const upcoming = find('upcoming');
+const banner = find('banner');
+const label = find('label');
+const follow = find<HTMLButtonElement>('follow');
+const stay = find<HTMLButtonElement>('stay');
+const when = find<HTMLSelectElement>('when');
+const clockInput = find<HTMLInputElement>('clock');
+const where = find<HTMLSelectElement>('where');
+const preview = find<HTMLButtonElement>('preview');
+const recenter = find<HTMLButtonElement>('recenter');
+const real = find<HTMLButtonElement>('real');
+const clay = find<HTMLButtonElement>('clay');
+
+// `?now=2026-12-31T23:59:30-05:00` rehearses any moment.
+const rehearsal = Date.parse(new URLSearchParams(location.search).get('now') ?? '');
+const skew = Number.isNaN(rehearsal) ? 0 : rehearsal - Date.now();
+const clock = () => Date.now() + skew;
+
+let mode: 'follow' | 'stay' = 'follow';
+let moment: Moment = 'midnight';
+let chosen: Stop = stops[0]!;
+let favoured: Stop | null = null;
+let previewStarted = 0;
+const times = new Map<string, number | null>();
+
+for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
+
+function choose(stop: Stop) {
+  mode = 'stay';
+  chosen = stop;
+  previewStarted = 0;
+  globe?.recenter();
+  update();
+}
+
+let globe: ReturnType<typeof createGlobe> | null = null;
+try {
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; } });
+  globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
+} catch {
+  find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
+}
+
+function setLook(look: Look) {
+  real.setAttribute('aria-pressed', String(look === 'real'));
+  clay.setAttribute('aria-pressed', String(look === 'clay'));
+  try { localStorage.setItem('balldrop-look', look); } catch { /* Remembering the choice is optional. */ }
+  globe?.setLook(look).catch(() => { find('problem').textContent = 'The clay globe did not load. Try the switch again.'; });
+}
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+function zoneTime(time: number, zone: string) {
+  const format = formats.get(zone) ?? new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  formats.set(zone, format);
+  return format.format(time);
+}
+
+const span = (ms: number) => {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+};
+const rough = (ms: number) => {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+};
+
+function headline(stop: Stop, time: number) {
+  if (moment === 'midnight') {
+    const there = localParts(time, stop.zone);
+    return there.month === 1 && there.day === 1 ? `Happy New Year, ${stop.name}!` : `Midnight in ${stop.name}`;
+  }
+  const names: Record<string, string> = { noon: 'Noon', sunrise: 'Sunrise', sunset: 'Sunset' };
+  return `${names[moment] ?? 'It’s time'} in ${stop.name}`;
+}
+
+/** Sets text only when it changes, so screen readers and the pointer are left alone otherwise. */
+const say = (element: HTMLElement, text: string) => { if (element.textContent !== text) element.textContent = text; };
+
+let shownAlso = '';
+let lastFirework = 0;
+
+function update() {
+  const now = clock();
+  for (const stop of stops) {
+    const time = times.get(stop.id);
+    if (time === undefined || (time !== null && now > time + CELEBRATE)) times.set(stop.id, nextMoment(now - CELEBRATE, stop, moment));
+  }
+  const queue = stops.filter(stop => times.get(stop.id) !== null).sort((a, b) => times.get(a.id)! - times.get(b.id)!);
+  const together = (stop: Stop) => queue.filter(other => Math.abs(times.get(other.id)! - times.get(stop.id)!) < 1000);
+
+  let featured = chosen;
+  if (mode === 'follow' && queue.length) {
+    const group = together(queue[0]!);
+    featured = favoured && group.includes(favoured) ? favoured : group[0]!;
+  }
+  const time = times.get(featured.id) ?? null;
+
+  let remaining = time === null ? Infinity : time - now;
+  let length = DROP;
+  if (previewStarted) {
+    remaining = previewStarted + PREVIEW - performance.now();
+    length = PREVIEW;
+    if (remaining < -6000) previewStarted = 0;
+  }
+  const progress = Math.min(1, Math.max(0, 1 - remaining / length));
+  const landed = remaining <= 0;
+  const dropping = remaining <= length;
+
+  say(eyebrow, previewStarted ? 'Preview' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
+  say(title, featured.name);
+  say(subtitle, `${featured.region} · ${featured.object}`);
+  say(countdown, time === null ? '—' : span(remaining));
+  say(local, time === null ? `No ${moment} here for the next two days.` : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
+  say(banner, landed && time !== null ? headline(featured, time) : '');
+
+  // Other stops dropping at the same instant.
+  const others = time === null ? [] : together(featured).filter(stop => stop !== featured);
+  const key = others.map(stop => stop.id).join();
+  if (key !== shownAlso) {
+    shownAlso = key;
+    also.replaceChildren(...others.map(stop => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = stop.name;
+      button.addEventListener('click', () => { if (mode === 'follow') { favoured = stop; globe?.recenter(); update(); } else choose(stop); });
+      return button;
+    }));
+    also.parentElement!.hidden = !others.length;
+  }
+
+  const later: string[] = [];
+  let previous = time ?? now;
+  for (const stop of queue) {
+    const next = times.get(stop.id)!;
+    if (next - previous < 1000) continue;
+    previous = next;
+    later.push(`${stop.name} in ${rough(next - now)}`);
+    if (later.length === 3) break;
+  }
+  say(upcoming, later.join('  ·  '));
+
+  follow.setAttribute('aria-pressed', String(mode === 'follow'));
+  stay.setAttribute('aria-pressed', String(mode === 'stay'));
+  where.value = featured.id;
+
+  if (!globe) return;
+  const sun = subsolarPoint(now);
+  globe.setSun(sun.lat, sun.lon);
+  globe.setMidnight(((-(now % 86_400_000) / 240_000 + 540) % 360) - 180);
+  globe.aim(featured, previewStarted || remaining < 90_000 ? 0.34 : 1.15);
+  globe.drop(featured, progress);
+  if (landed && remaining > -CELEBRATE && performance.now() - lastFirework > 450) {
+    lastFirework = performance.now();
+    globe.firework();
+  }
+}
+
+/** The featured stop as of the latest update, for the floating label. */
+const shown = () => stops.find(stop => stop.id === where.value)!;
+
+function frame() {
+  if (globe) {
+    const narrow = window.innerWidth <= 720;
+    globe.render(narrow ? panel.offsetHeight : 0);
+    const stop = shown();
+    const at = globe.labelAt(stop);
+    label.hidden = !at || Boolean(banner.textContent);
+    if (at) {
+      say(label, stop.name);
+      label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+    }
+  }
+  update();
+  requestAnimationFrame(frame);
+}
+
+follow.addEventListener('click', () => { mode = 'follow'; favoured = null; previewStarted = 0; globe?.recenter(); update(); });
+stay.addEventListener('click', () => choose(shown()));
+where.addEventListener('change', () => choose(stops.find(stop => stop.id === where.value)!));
+function setMoment() {
+  clockInput.hidden = when.value !== 'clock';
+  const next = (when.value === 'clock' ? clockInput.value : when.value) as Moment;
+  if (!next) return;
+  moment = next;
+  previewStarted = 0;
+  times.clear();
+  update();
+}
+when.addEventListener('change', setMoment);
+clockInput.addEventListener('change', setMoment);
+real.addEventListener('click', () => setLook('real'));
+clay.addEventListener('click', () => setLook('clay'));
+// `?look=clay` links straight to a look; otherwise the last choice is kept.
+let remembered: string | null = null;
+try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage may be blocked. */ }
+if ((new URLSearchParams(location.search).get('look') ?? remembered) === 'clay') setLook('clay');
+preview.addEventListener('click', () => { previewStarted = performance.now(); globe?.recenter(); update(); });
+recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
+page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
+
+update();
+requestAnimationFrame(frame);
+// Keeps the countdown right when the tab is in the background and animation pauses.
+setInterval(update, 1000);

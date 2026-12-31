@@ -6,3 +6,6 @@ dist/
 .env.*
 !.env.example
 .product-sites/
+
+# Large source images for /balldrop/, kept on this Mac only.
+exports/balldrop-sources/

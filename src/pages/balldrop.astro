@@ -1,0 +1,120 @@
+---
+import PreviewHead from '../components/PreviewHead.astro';
+import Logo from '../components/Logo.astro';
+import { withBase } from '../data/site';
+
+const title = 'Ball Drop — Oblong Grape';
+const description = 'A year-round ball drop. Follow midnight around the globe.';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#02040a" />
+    <title>{title}</title>
+    <PreviewHead title={title} description={description} />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    {Astro.site && <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />}
+  </head>
+  <body>
+    <main data-balldrop data-base={withBase('/balldrop/')}>
+      <canvas data-canvas aria-label="Globe showing where the next ball drops. Drag to turn it, scroll or pinch to zoom."></canvas>
+      <header>
+        <a href={withBase('/')} aria-label="Oblong Grape home"><Logo /></a>
+        <div>
+          <a href={withBase('/')}>oblong grape</a>
+          <h1>Ball Drop</h1>
+        </div>
+      </header>
+      <div class="label" data-label hidden></div>
+      <p class="banner" data-banner aria-live="polite"></p>
+      <section class="panel" data-panel aria-label="Drop countdown and settings">
+        <p class="eyebrow" data-eyebrow>Next drop</p>
+        <h2 data-title></h2>
+        <p class="subtitle" data-subtitle></p>
+        <p class="countdown" data-countdown></p>
+        <p class="local" data-local></p>
+        <p class="problem" data-problem></p>
+        <p class="also" hidden><span>Also dropping</span> <span data-also></span></p>
+        <p class="upcoming" data-upcoming></p>
+        <div class="controls">
+          <div class="modes" role="group" aria-label="Camera">
+            <button type="button" data-follow aria-pressed="true">Follow</button>
+            <button type="button" data-stay aria-pressed="false">Stay here</button>
+          </div>
+          <div class="modes" role="group" aria-label="Look">
+            <button type="button" data-real aria-pressed="true">Real</button>
+            <button type="button" data-clay aria-pressed="false">Clay</button>
+          </div>
+          <label>Drop at
+            <select data-when>
+              <option value="midnight">Midnight</option>
+              <option value="sunrise">Sunrise</option>
+              <option value="noon">Noon</option>
+              <option value="sunset">Sunset</option>
+              <option value="clock">Pick a time</option>
+            </select>
+          </label>
+          <input data-clock type="time" value="17:00" aria-label="Time of day" hidden />
+          <label>Place <select data-where></select></label>
+          <button type="button" data-preview>Preview a drop</button>
+          <button type="button" data-recenter hidden>Recenter</button>
+        </div>
+        <p class="credit">Imagery: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a></p>
+      </section>
+    </main>
+    <script>import '../scripts/balldrop/app';</script>
+  </body>
+</html>
+
+<style is:global>
+  * {box-sizing:border-box;}
+  html,body {margin:0;height:100%;overflow:hidden;background:#02040a;color:#fff;font-family:Arial,Helvetica,sans-serif;color-scheme:dark;}
+  [hidden] {display:none !important;}
+  main {position:fixed;inset:0;}
+  canvas {display:block;width:100%;height:100%;touch-action:none;cursor:grab;}
+  canvas:active {cursor:grabbing;}
+  h1,h2,p {margin:0;}
+  a {color:inherit;}
+  header {position:absolute;top:max(20px,env(safe-area-inset-top));left:18px;display:flex;align-items:center;gap:6px;pointer-events:none;}
+  .logo-symbol {display:block;width:56px;height:56px;}
+  .logo-symbol svg {display:block;width:100%;height:100%;}
+  header a {pointer-events:auto;font-size:13px;font-weight:600;letter-spacing:-.03em;text-decoration:none;}
+  h1 {font-size:30px;font-weight:500;letter-spacing:-.06em;line-height:1.1;}
+  header {text-shadow:0 1px 8px rgb(0 0 0 / .55);}
+  .label {position:absolute;top:0;left:0;padding:4px 9px;border-radius:3px;background:rgb(2 4 10 / .75);font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none;}
+  .banner {position:absolute;top:15%;left:24px;right:24px;text-align:center;font-size:clamp(34px,6vw,88px);font-weight:600;letter-spacing:-.05em;line-height:1.05;text-shadow:0 2px 24px #000;pointer-events:none;}
+  .panel {position:absolute;left:24px;bottom:max(24px,env(safe-area-inset-bottom));width:340px;max-height:calc(100% - 130px);overflow-y:auto;padding:20px;border:1px solid rgb(255 255 255 / .16);border-radius:10px;background:rgb(6 10 20 / .82);backdrop-filter:blur(10px);}
+  .eyebrow {font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#fbc02d;}
+  h2 {margin-top:6px;font-size:28px;font-weight:500;letter-spacing:-.04em;line-height:1.1;}
+  .subtitle,.local {margin-top:4px;font-size:13px;color:#aab4c8;}
+  .countdown {margin-top:12px;font-size:46px;font-variant-numeric:tabular-nums;letter-spacing:-.04em;line-height:1;}
+  .problem:not(:empty) {margin-top:10px;font-size:13px;color:#ff9f9f;}
+  .also,.upcoming {margin-top:12px;font-size:12px;line-height:1.9;color:#aab4c8;}
+  .also button {margin:0 4px 0 0;padding:1px 7px;font-size:11px;}
+  .upcoming {white-space:pre-wrap;}
+  .controls {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid rgb(255 255 255 / .16);font-size:12px;}
+  button,select,input {min-height:32px;padding:5px 11px;border:1px solid rgb(255 255 255 / .3);border-radius:4px;background:transparent;color:#fff;font:inherit;cursor:pointer;}
+  select,input {background:#0b1120;}
+  label {display:flex;align-items:center;gap:6px;}
+  select {max-width:220px;}
+  .modes {display:flex;width:100%;}
+  .modes button {flex:1;}
+  .modes button:first-child {border-radius:4px 0 0 4px;}
+  .modes button:last-child {border-radius:0 4px 4px 0;border-left:0;}
+  .modes button[aria-pressed="true"] {background:#fff;color:#02040a;font-weight:600;}
+  button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {outline:3px solid #fbc02d;outline-offset:2px;}
+  .credit {margin-top:12px;font-size:10px;color:#7c879c;}
+  @media(max-width:720px) {
+    header {left:8px;}
+    .logo-symbol {width:46px;height:46px;}
+    .panel {left:0;right:0;bottom:0;width:auto;max-height:48%;border-width:1px 0 0;border-radius:14px 14px 0 0;padding:14px 16px max(14px,env(safe-area-inset-bottom));}
+    h2 {font-size:22px;}
+    .countdown {margin-top:6px;font-size:36px;}
+    button,select,input {min-height:40px;}
+    select {max-width:142px;}
+    .upcoming {display:none;}
+  }
+</style>
