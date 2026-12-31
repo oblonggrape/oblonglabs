@@ -400,6 +400,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       camera.up.copy(north);
       camera.lookAt(target.clone().multiplyScalar(1 + 0.035 * Math.sin(tilt)));
       lamp.position.copy(camera.position);
+      // Up close the cord would cross in front of the drop.
+      cord.visible = look === 'clay' && view.distance > 0.6;
       if (look === 'clay') {
         // Studio light from above the camera's left shoulder.
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);

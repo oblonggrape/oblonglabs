@@ -26,6 +26,9 @@ export const stops: Stop[] = [
   stop('london', 'London', 'England', 51.5074, -0.1278, 'Europe/London'),
   stop('paris', 'Paris', 'France', 48.8566, 2.3522, 'Europe/Paris'),
   stop('lagos', 'Lagos', 'Nigeria', 6.5244, 3.3792, 'Africa/Lagos'),
+  // 'Europe/Kiev' is the older spelling of the zone 'Europe/Kyiv', and every browser knows it.
+  stop('kyiv', 'Kyiv', 'Ukraine', 50.4501, 30.5234, 'Europe/Kiev'),
+  stop('kharkiv', 'Kharkiv', 'Ukraine', 49.9935, 36.2304, 'Europe/Kiev'),
   stop('cairo', 'Cairo', 'Egypt', 30.0444, 31.2357, 'Africa/Cairo'),
   stop('cape-town', 'Cape Town', 'South Africa', -33.9249, 18.4241, 'Africa/Johannesburg'),
   stop('nairobi', 'Nairobi', 'Kenya', -1.2921, 36.8219, 'Africa/Nairobi'),
