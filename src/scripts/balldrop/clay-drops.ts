@@ -2,9 +2,10 @@
 // No textures. Geometry and materials are owned by the returned group; disposeClayDrop releases them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { clayey } from './clay-stuff';
 
 const TAU = Math.PI * 2;
-const clay = (colour: number) => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.94, metalness: 0, vertexColors: true });
+const clay = (colour: number) => clayey(new THREE.MeshStandardMaterial({ color: colour, roughness: 0.94, metalness: 0, vertexColors: true }), 0.24, 0.22);
 
 function worked(geometry: THREE.BufferGeometry, amount = 0.012) {
   const p = geometry.getAttribute('position') as THREE.BufferAttribute;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { handmade, handmadeFragment } from './clay-handmade';
 import { createClayDrop } from './clay-drops';
 import { createClayLandmarks } from './clay-landmarks';
+import { clayey, strokes } from './clay-stuff';
 import type { Stop } from '../../data/balldrop';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
 import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, lumpy, type ClayProps, type ClayTiles } from './clay';
@@ -148,7 +149,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   const steelMast = new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8).translate(0, POLE / 2, 0);
   const clayMast = mast();
   const steel = new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 });
-  const rolledClay = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const rolledClay = clayey(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 11, 0.0045);
   const masts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(steelMast, steel, stops.length);
   masts.frustumCulled = false;
   scene.add(masts);
@@ -342,6 +343,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       uniforms.shapeMap.value = shape!;
       uniforms.mixMap.value = laid!;
       for (const name of tileNames) uniforms[`${name}Clay`].value = tiles[name];
+      strokes.value = tiles.snow;
       // The pins, pole and ball are rolled from the pale clay, tinted.
       for (const { clay } of pinLooks) clay.map = tiles.snow;
       feet = data.feet;

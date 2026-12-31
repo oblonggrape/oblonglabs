@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pressed } from './party';
+import { block, clay, kneaded, pyramid, roll } from './clay-stuff';
 
 const UP = new THREE.Vector3(0, 1, 0);
 type Part = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial };
@@ -17,7 +18,8 @@ const ISLAND = 1.0055;
 export function createClayLandmarks(place: (lat: number, lon: number, radius?: number) => THREE.Vector3) {
   const group = new THREE.Group();
   group.name = 'Clay world miniatures';
-  const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.96, metalness: 0 });
+  // Shade gathers round their feet, where they are pressed into the ground.
+  const material = (color: number) => clay(color, 0.24, 0.2, 0.2);
   const cream = material(0xf2d6a0);
   const warm = material(0xd99447);
   const earth = material(0xb96b40);
@@ -25,7 +27,8 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   const iron = material(0x8a5236);
   const green = material(0x579f8a);
   const gold = material(0xf6bd43);
-  const grass = material(0x7fb52e);
+  const grass = clay(0x7fb52e, 0.24, 0.2);
+  const sand = clay(0xd99447, 0.24, 0.2);
   const moved: { root: THREE.Group; half: number; aside: Aside }[] = [];
 
   /** Stands a miniature up at a point on the globe, its front to the south, where the camera looks from. */
@@ -41,26 +44,15 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
     const root = new THREE.Group();
     const byMaterial = new Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>();
     for (const { geometry, material } of parts) {
-      // Soft tool marks in the form itself, shared at coincident vertices so there are no cracks.
-      const positions = geometry.getAttribute('position');
-      for (let i = 0; i < positions.count; i++) {
-        const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
-        const press = Math.sin(x * 11 + y * 7) * Math.sin(z * 13 - y * 5) * 0.006;
-        positions.setXYZ(i, x + press, y + press * Math.min(1, Math.max(0, y) * 7), z + press * 0.7);
-      }
-      geometry.computeVertexNormals();
-      // Primitive geometries contain different optional attributes; only positions and normals are needed.
-      geometry.deleteAttribute('uv');
+      const soft = kneaded(geometry, 0.014, 1.5);
+      geometry.dispose();
       const same = byMaterial.get(material) ?? [];
-      same.push(geometry);
+      same.push(soft);
       byMaterial.set(material, same);
     }
     for (const [mat, geometries] of byMaterial) {
-      // All inputs are expanded first so cylinders, boxes and sculpted shapes batch together.
-      const expanded = geometries.map(g => g.index ? g.toNonIndexed() : g);
-      const merged = mergeGeometries(expanded, false)!;
-      root.add(new THREE.Mesh(merged, mat));
-      for (const geometry of new Set([...geometries, ...expanded])) geometry.dispose();
+      root.add(new THREE.Mesh(mergeGeometries(geometries, false)!, mat));
+      for (const geometry of geometries) geometry.dispose();
     }
     const bounds = new THREE.Box3().setFromObject(root);
     const tall = bounds.max.y - bounds.min.y;
@@ -92,18 +84,18 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
     parts.push({ geometry, material: mat });
   };
   const box = (parts: Part[], mat: THREE.MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number) =>
-    add(parts, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+    add(parts, block(w, h, d), mat, x, y, z);
   const cylinder = (parts: Part[], mat: THREE.MeshStandardMaterial, x: number, y: number, z: number, r: number, h: number, top = r, sides = 12) =>
-    add(parts, new THREE.CylinderGeometry(top, r, h, sides, 1), mat, x, y, z);
+    add(parts, roll(r, top, h, sides), mat, x, y, z);
   const ball = (parts: Part[], mat: THREE.MeshStandardMaterial, x: number, y: number, z: number, r: number, sx = 1, sy = 1, sz = 1) => {
-    const geometry = new THREE.SphereGeometry(r, 12, 8);
+    const geometry = new THREE.SphereGeometry(r, 16, 11);
     geometry.scale(sx, sy, sz);
     add(parts, geometry, mat, x, y, z);
   };
   const beam = (parts: Part[], mat: THREE.MeshStandardMaterial, a: number[], b: number[], wide: number) => {
     const start = new THREE.Vector3(...a as [number, number, number]);
     const end = new THREE.Vector3(...b as [number, number, number]);
-    const geometry = new THREE.CylinderGeometry(wide * 0.84, wide, start.distanceTo(end), 6);
+    const geometry = roll(wide, wide * 0.84, start.distanceTo(end), 9);
     geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, end.clone().sub(start).normalize()));
     add(parts, geometry, mat, ...start.add(end).multiplyScalar(0.5).toArray() as [number, number, number]);
   };
@@ -124,11 +116,9 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   // Giza: separate triangular silhouettes of the three pyramids, in pale stone on ochre clay.
   miniature(29.9792, 31.1342, 0.034, parts => {
     for (const [x, z, radius, h] of [[-0.4, 0.1, 0.57, 0.72], [0.36, 0.08, 0.49, 0.63], [0.65, -0.48, 0.28, 0.36]]) {
-      const geometry = new THREE.ConeGeometry(radius!, h!, 4);
-      geometry.rotateY(Math.PI / 4);
-      add(parts, geometry, pale, x!, h! / 2, z!);
+      add(parts, pyramid(radius! * 0.78, h!), pale, x!, 0, z!);
     }
-  }, { lat: 30.0444, lon: 31.2357, bearing: 250, ground: warm }, 0.032);
+  }, { lat: 30.0444, lon: 31.2357, bearing: 250, ground: sand }, 0.032);
 
   // Rome: a chunky oval arena with stepped seats, an arcade all round and the taller wall broken on one side.
   // Small enough to stand on Italy, so its shapes are few and bold.
@@ -177,7 +167,7 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
       const a = route[i - 1]!, b = route[i]!;
       const length = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
       const angle = -Math.atan2(b[1]! - a[1]!, b[0]! - a[0]!);
-      const wall = new THREE.BoxGeometry(length, 0.23, 0.13);
+      const wall = block(length + 0.06, 0.23, 0.15);
       wall.rotateY(angle);
       add(parts, wall, cream, (a[0]! + b[0]!) / 2, 0.115, (a[1]! + b[1]!) / 2);
       for (let k = 0; k < 5; k++) {
@@ -201,12 +191,12 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
         shape.moveTo(-width! / 2, 0);
         shape.quadraticCurveTo(width! * 0.15, h! * 0.14, width! * 0.35, h!);
         shape.quadraticCurveTo(-width! * 0.7, h! * 0.83, -width! / 2, 0);
-        const sail = new THREE.ExtrudeGeometry(shape, { depth: 0.075, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.022, bevelThickness: 0.025, curveSegments: 8 });
+        const sail = new THREE.ExtrudeGeometry(shape, { depth: 0.075, bevelEnabled: true, bevelSegments: 4, steps: 1, bevelSize: 0.03, bevelThickness: 0.035, curveSegments: 10 });
         sail.rotateY(z < 0 ? -0.15 : 0.15);
         add(parts, sail, pale, x!, 0.13, z);
       }
     }
-  }, { lat: -33.8688, lon: 151.2093, bearing: 95, ground: warm, island: true }, 0.035);
+  }, { lat: -33.8688, lon: 151.2093, bearing: 95, ground: sand, island: true }, 0.035);
 
   // New York harbour: a green robed figure with crown and raised golden torch.
   miniature(40.6892, -74.0445, 0.031, parts => {
