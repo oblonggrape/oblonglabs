@@ -688,9 +688,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
         clouds?.update(now, camera.position, target, uniforms.dance.value);
         const daylight = target.dot(uniforms.sun.value);
         if (backdrop) bright = backdrop.update(camera.aspect, daylight);
-        const watched = rigStop ? ups[stops.indexOf(rigStop)]! : target;
         swimmers?.update(now, grown(), uniforms.dance.value);
-        flyers?.update({ now, delta, camera, watched, ahead, grown: grown(), daylight, dance: uniforms.dance.value });
+        flyers?.update({ now, camera, grown: grown(), daylight, dance: uniforms.dance.value });
       }
 
       rig.scale.setScalar(grown());

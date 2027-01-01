@@ -1,12 +1,13 @@
-// What swims in the clay sea: blue whales that come up to blow and dive with their tails in the air, and pods of
-// dolphins leaping round and round.
+// What swims in the clay sea, for anyone lucky enough to be looking: a blue whale that comes up once to blow and dives
+// with its tail in the air, or a few dolphins leaping past.
 import * as THREE from 'three';
 import { kneaded, lump, merged, paintedClay, soft } from './clay-stuff';
 import { prod, spring, type Loose } from './pokes';
+import { visit, type Rarity } from './visits';
 
 const RAD = Math.PI / 180;
 const Y = new THREE.Vector3(0, 1, 0);
-const [WHALE, WHALE_BELLY, DOLPHIN, DOLPHIN_BELLY] = [0x5d86ad, 0xd6e3e6, 0x6e8ca3, 0xf1ece0];
+const [BLUE, BLUE_BELLY, DOLPHIN, DOLPHIN_BELLY] = [0x5d86ad, 0xd6e3e6, 0x6e8ca3, 0xf1ece0];
 const [FOAM, SPRAY, EYE] = [0xf7fbfb, 0xd4eef9, 0x1c232c];
 
 // Open water near the drops, clear of the land.
@@ -16,10 +17,14 @@ const POD = 3;
 /** The top of the clay sea, in globe radii. It swells a little above and below this. */
 const LEVEL = 1.001;
 
-/** Seconds from one blow to the next. */
-const WHALE_TRIP = 15;
+/** Each place has a whale about once in ten minutes, and dolphins about once in eight. */
+const WHALE: Rarity = { every: 480, lasts: 15, odds: 0.8 };
 /** Seconds from one leap to the next, and how far the middle of the leap is under water. */
 const LEAP = 3.6;
+/** How many leaps they make on the way past, and how far each is behind the one before. */
+const LEAPS = 3;
+const BEHIND = 0.16;
+const DOLPHINS: Rarity = { every: 380, lasts: LEAP * (LEAPS + BEHIND * (POD - 1)), odds: 0.8 };
 const HUB = 1.5;
 const UNDER = 0.52;
 /** How far round from the top of its leap a dolphin meets the water. */
@@ -78,10 +83,10 @@ function outward(geometry: THREE.BufferGeometry) {
 const fins = (size: number, color: number) => { const [left, right] = flukes(size, color); return [outward(left!), right!]; };
 
 function whaleModel() {
-  const paddle = (side: number) => soft(lump(0, 0, 0, 0.24, 0.035, 0.09).rotateY(side * 0.5).rotateZ(side * -0.35).translate(side * 0.42, -0.16, 0.34), WHALE, 0.006);
+  const paddle = (side: number) => soft(lump(0, 0, 0, 0.24, 0.035, 0.09).rotateY(side * 0.5).rotateZ(side * -0.35).translate(side * 0.42, -0.16, 0.34), BLUE, 0.006);
   return merged([
-    bodyOf(WHALE_CUTS, WHALE, WHALE_BELLY, true), paddle(-1), paddle(1),
-    soft(lump(0, 0.16, -0.5, 0.03, 0.08, 0.09), WHALE, 0.004),
+    bodyOf(WHALE_CUTS, BLUE, BLUE_BELLY, true), paddle(-1), paddle(1),
+    soft(lump(0, 0.16, -0.5, 0.03, 0.08, 0.09), BLUE, 0.004),
     ...[-1, 1].map(side => soft(lump(side * 0.262, 0.0, 0.62, 0.022, 0.03, 0.03), EYE, 0.001)),
   ]);
 }
@@ -141,7 +146,7 @@ export function createSea(still: boolean) {
     return { up, east, north: new THREE.Vector3().crossVectors(up, east) };
   };
 
-  const [body, tail, blow, collar] = [whaleModel(), merged(fins(0.52, WHALE)), spoutModel(), foamModel(30, 0.52, 0.55)];
+  const [body, tail, blow, collar] = [whaleModel(), merged(fins(0.52, BLUE)), spoutModel(), foamModel(30, 0.52, 0.55)];
   const whales = WHALES.map(spot => {
     const whale = new THREE.Group();
     mesh(body, whale);
@@ -163,6 +168,7 @@ export function createSea(still: boolean) {
   const at = new THREE.Vector3();
   const size = new THREE.Vector3();
   const matrix = new THREE.Matrix4();
+  const away = new THREE.Matrix4().makeScale(0, 0, 0);
   const { smoothstep } = THREE.MathUtils;
 
   /** Where something is that swims in a circle round its home, clockwise, and which way it is heading. */
@@ -179,13 +185,20 @@ export function createSea(still: boolean) {
     update(now: number, grown: number, dance: THREE.Vector2) {
       const big = Math.min(grown, 1.6);
       const time = now / 1000;
+      const clock = Date.now() / 1000;
       const squeezed = (index: number) => spring((now - things[index]!.poked) / 1000, still) + dance.x * 0.35 * Math.sin(dance.y + index);
 
       whales.forEach((spot, i) => {
+        const here = visit(i, clock, WHALE);
+        if (!here) {
+          spot.whale.visible = spot.spout.visible = spot.foam.visible = false;
+          things[i]!.reach = 0;
+          return;
+        }
         // Nose first out of the water, level to blow, then over and down until only the tail shows.
-        const trip = still ? 0.42 : ((time / WHALE_TRIP + i * 0.37) % 1 + 1) % 1;
+        const trip = still ? 0.42 : here.share;
         const scale = 0.04 * big;
-        swim(spot, 0.022 * big, still ? i : time / WHALE_TRIP * 1.1 + i * 2);
+        swim(spot, 0.022 * big, here.seed * 7 + (still ? 0 : trip * 1.1));
         const dive = smoothstep(trip, 0.56, 0.78);
         const rise = smoothstep(trip, 0.06, 0.3);
         const sunk = (1 - rise) * 0.75 + smoothstep(trip, 0.72, 0.92) * 1.5;
@@ -225,13 +238,24 @@ export function createSea(still: boolean) {
       });
 
       pods.forEach((spot, p) => {
+        const here = visit(whales.length + p, clock, DOLPHINS);
+        // One, two or three of them.
+        const swimming = here ? 1 + Math.floor(here.seed * 10 % 1 * POD) : 0;
         for (let d = 0; d < POD; d++) {
           const index = p * POD + d;
+          const leaps = here ? here.share * DOLPHINS.lasts / LEAP - d * BEHIND : -1;
+          if (!here || d >= swimming || leaps < 0 || leaps >= LEAPS) {
+            dolphins.setMatrixAt(index, away);
+            splashes.setMatrixAt(index * 2, away);
+            splashes.setMatrixAt(index * 2 + 1, away);
+            things[whales.length + index]!.reach = 0;
+            continue;
+          }
           const scale = (0.0118 - 0.0014 * d) * big;
           // Side by side, one a beat behind the other.
-          const trip = still ? 0.5 : ((time / LEAP + p * 0.29 + d * 0.16) % 1 + 1) % 1;
+          const trip = still ? 0.5 : leaps % 1;
           const turn = (trip * 2 - 1) * Math.PI;
-          swim(spot, (0.015 + 0.0085 * d) * big, still ? p : time / LEAP * 0.5 + p * 2 - d * 0.12);
+          swim(spot, (0.015 + 0.0085 * d) * big, here.seed * 7 + (still ? 0 : leaps * 0.5));
           high.copy(up).multiplyScalar(Math.cos(turn)).addScaledVector(way, Math.sin(turn));
           ahead.copy(way).multiplyScalar(Math.cos(turn)).addScaledVector(up, -Math.sin(turn));
           const reach = HUB * scale;

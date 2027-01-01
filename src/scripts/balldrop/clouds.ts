@@ -45,7 +45,7 @@ const SHAPES: Lump[][] = [
 
 /** One lump out of many: the balls run into each other as if smeared together with a thumb. */
 function lumpOf(balls: Lump[]) {
-  const k = 0.013;
+  const k = 0.03;
   const outside = (x: number, y: number, z: number) => {
     let sum = 0;
     for (const [a, b, c, r] of balls) sum += Math.exp(-(Math.hypot(x - a, y - b, z - c) - r) / k);
@@ -57,6 +57,8 @@ function lumpOf(balls: Lump[]) {
   const way = new THREE.Vector3();
   const at = new THREE.Vector3();
   const reach = new Float32Array(48);
+  const [across, down] = [97, 61];
+  let fars = new Float32Array(position.count);
   for (let i = 0; i < position.count; i++) {
     way.fromBufferAttribute(position, i).multiply(at.set(1, 0.6, 0.7)).normalize();
     // In from the outside until it touches clay.
@@ -66,12 +68,27 @@ function lumpOf(balls: Lump[]) {
       if (gap < 0.0008 || far < 0.02) break;
       far -= gap * 0.8;
     }
-    at.copy(way).multiplyScalar(far);
+    fars[i] = far;
+  }
+  // Rubbed over with a wet finger, so no crease is left where one ball hides behind another.
+  for (let pass = 0; pass < 5; pass++) {
+    const rubbed = new Float32Array(fars.length);
+    for (let row = 0; row < down; row++) for (let i = 0; i < across; i++) {
+      const spot = (r: number, c: number) => fars[THREE.MathUtils.clamp(r, 0, down - 1) * across + (c + across - 1) % (across - 1)]!;
+      rubbed[row * across + i] = (spot(row, i) * 2 + spot(row, i - 1) + spot(row, i + 1) + spot(row - 1, i) + spot(row + 1, i)) / 6;
+    }
+    // All the corners at the very top are one point, and so are those at the bottom.
+    for (const row of [0, down - 1]) rubbed.fill(rubbed.subarray(row * across, (row + 1) * across).reduce((sum, far) => sum + far) / across, row * across, (row + 1) * across);
+    fars = rubbed;
+  }
+  for (let i = 0; i < position.count; i++) {
+    way.fromBufferAttribute(position, i).multiply(at.set(1, 0.6, 0.7)).normalize();
+    at.copy(way).multiplyScalar(fars[i]!);
     at.y += 0.1;
     // Patted nearly flat underneath.
     if (at.y < 0.05) at.y = 0.05 + (at.y - 0.05) * 0.3;
-    at.x += 0.008 * Math.sin(at.y * 21 + at.z * 13);
-    at.y += 0.008 * Math.sin(at.x * 17 + at.z * 19);
+    // Pressed here and there with a thumb.
+    at.addScaledVector(way, -0.026 * Math.max(0, Math.sin(at.x * 13 + at.z * 9 + 0.6) * Math.sin(at.y * 15 - at.z * 11 + at.x * 4)));
     position.setXYZ(i, at.x, at.y, at.z);
     const slot = Math.floor(((Math.atan2(at.z, at.x) / (Math.PI * 2)) + 1) % 1 * reach.length);
     reach[slot] = Math.max(reach[slot]!, Math.hypot(at.x, at.z));
@@ -79,12 +96,17 @@ function lumpOf(balls: Lump[]) {
   geometry.computeVertexNormals();
   // The seam and the poles share corners in space but not in the list, so their shading is averaged by hand.
   const normal = geometry.getAttribute('normal');
-  const across = 97;
-  for (let row = 0; row <= 60; row++) {
+  for (let row = 0; row < down; row++) {
     const [a, b] = [row * across, row * across + 96];
     way.fromBufferAttribute(normal, a).add(at.fromBufferAttribute(normal, b)).normalize();
     normal.setXYZ(a, way.x, way.y, way.z);
     normal.setXYZ(b, way.x, way.y, way.z);
+  }
+  for (const row of [0, down - 1]) {
+    way.set(0, 0, 0);
+    for (let i = 0; i < across; i++) way.add(at.fromBufferAttribute(normal, (row ? row - 1 : 1) * across + i));
+    way.normalize();
+    for (let i = 0; i < across; i++) normal.setXYZ(row * across + i, way.x, way.y, way.z);
   }
   return { geometry, shade: footprint(reach) };
 }
@@ -146,7 +168,7 @@ interface Shared { shapeMap: { value: THREE.Texture }; key: { value: THREE.Vecto
 /** `still` is for visitors who ask for less motion: the clouds are there but never move. */
 export function createClouds(shared: Shared, still: boolean) {
   const group = new THREE.Group();
-  const white = clay(0xfdf8ee, 0.75, 0.04, 0.17);
+  const white = clay(0xf4efe6, 0.5, 0.016, 0.2, 0.3);
   const shade = new THREE.ShaderMaterial({
     uniforms: { shapeMap: shared.shapeMap, key: shared.key },
     vertexShader: shadowVertex, fragmentShader: shadowFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide,

@@ -9,11 +9,11 @@ export const strokes: { value: THREE.Texture } = { value: new THREE.Texture() };
 /**
  * Presses the thumb strokes of the clay picture into a plain material: into its colour and, as relief, into its light.
  * `grain` is how many times the picture repeats over one unit of the model, `deep` how far the strokes go in, in
- * units of the model, and `foot` how far up from its base shade gathers.
+ * units of the model, `foot` how far up from its base shade gathers, and `mark` how dark the strokes are drawn.
  */
-export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain: number, deep: number, foot = 0): T {
+export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain: number, deep: number, foot = 0, mark = 1.3): T {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { strokes, grain: { value: grain }, deep: { value: deep }, foot: { value: foot } });
+    Object.assign(shader.uniforms, { strokes, grain: { value: grain }, deep: { value: deep }, foot: { value: foot }, mark: { value: mark } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vKnead; varying vec3 vKneadFace; varying float vKneadSize;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -25,7 +25,7 @@ export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain:
         vKneadSize = length(kneaded[1].xyz);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D strokes; uniform float grain; uniform float deep; uniform float foot;
+        uniform sampler2D strokes; uniform float grain; uniform float deep; uniform float foot; uniform float mark;
         varying vec3 vKnead; varying vec3 vKneadFace; varying float vKneadSize;
         // The strokes at a point, pressed on from three sides.
         float stroke(vec3 p, vec3 w) {
@@ -41,7 +41,7 @@ export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain:
         kneadWeight = max(kneadWeight - 0.02, 0.0); kneadWeight /= kneadWeight.x + kneadWeight.y + kneadWeight.z;
         vec3 kneadAt = vKnead * grain;
         float kneadHere = stroke(kneadAt, kneadWeight);
-        diffuseColor.rgb *= clamp(1.0 + 1.3 * kneadHere, 0.65, 1.15);
+        diffuseColor.rgb *= clamp(1.0 + mark * kneadHere, 0.65, 1.15);
         if (foot > 0.0) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, foot, vKnead.y));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -62,8 +62,8 @@ export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain:
 }
 
 /** Clay of one colour. */
-export const clay = (color: THREE.ColorRepresentation, grain = 0.24, deep = 0.2, foot = 0) =>
-  clayey(new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0 }), grain, deep, foot);
+export const clay = (color: THREE.ColorRepresentation, grain = 0.24, deep = 0.2, foot = 0, mark = 1.3) =>
+  clayey(new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0 }), grain, deep, foot, mark);
 
 /** Pushes a shape about a little, as hands do, and smooths its shading over. */
 export function kneaded(geometry: THREE.BufferGeometry, amount = 0.02, wave = 1) {
