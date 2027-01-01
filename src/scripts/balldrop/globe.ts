@@ -560,6 +560,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
     /** Whether the backdrop is pale, so lettering over it should be dark. */
     get bright() { return bright; },
     recenter() { free = false; zoom = 1; },
+    /** From 0 to 1, how close you are to a place: 1 is right over it and low down. */
+    near(lat: number, lon: number) {
+      const away = onGlobe(view.lat, view.lon).angleTo(onGlobe(lat, lon)) / RAD;
+      return (1 - THREE.MathUtils.smoothstep(away, 1.2, 3.4)) * (1 - THREE.MathUtils.smoothstep(view.distance, 0.5, 2.2));
+    },
     /** Turns the party on or off. `dancing`, from 0 to 1, is how hard everything dances. */
     setParty(on: boolean, dancing = 0) {
       // Off from America, so that the balls land with Europe in view.

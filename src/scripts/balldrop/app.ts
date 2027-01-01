@@ -1,5 +1,5 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
-import { createPops } from './pops';
+import { createSound } from './sound';
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
 import { prepareLetters, writeClay } from './letters';
@@ -49,7 +49,7 @@ const dayInput = find<HTMLInputElement>('day');
 const toggle = find<HTMLButtonElement>('toggle');
 const settings = find('settings');
 const share = find<HTMLButtonElement>('share');
-const sound = find<HTMLButtonElement>('sound');
+const mute = find<HTMLButtonElement>('mute');
 const partyButton = find<HTMLButtonElement>('party');
 const nameInput = find<HTMLInputElement>('name');
 
@@ -91,10 +91,13 @@ function endParty() {
   partyButton.textContent = 'Party';
 }
 
-const pops = createPops();
+const sound = 'AudioContext' in window ? createSound(page.dataset.base!, showSound) : null;
+function showSound() {
+  say(mute, sound?.on ? 'Mute' : 'Unmute');
+}
 let globe: ReturnType<typeof createGlobe> | null = null;
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onPop: loud => pops.pop(loud) });
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onPop: loud => sound?.pop(loud) });
   globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
 } catch {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
@@ -164,7 +167,6 @@ let lastFirework = 0;
 let nextEcho = 0;
 let lastPlacid = 0;
 let played = '';
-let soundOn = false;
 const tune = TUNE ? new Audio(`${page.dataset.base}${TUNE}`) : null;
 function playTune() {
   if (!tune) return;
@@ -309,7 +311,7 @@ function update() {
   const arrival = landed && remaining > -CELEBRATE ? `${featured.id} ${previewStarted || time}` : '';
   if (arrival && arrival !== played) {
     played = arrival;
-    if (soundOn) playTune();
+    if (sound?.on) playTune();
   }
   if (landed && remaining > -CELEBRATE && performance.now() - lastFirework > 450) {
     lastFirework = performance.now();
@@ -414,14 +416,21 @@ share.addEventListener('click', async () => {
   }
 });
 
-sound.hidden = !('AudioContext' in window);
-sound.addEventListener('click', () => {
-  soundOn = !soundOn;
-  sound.setAttribute('aria-pressed', String(soundOn));
-  sound.textContent = soundOn ? 'Sound on' : 'Sound off';
-  // Playing it on the tap is what lets a phone play it again later.
-  if (soundOn) { pops.start(); playTune(); } else { pops.stop(); tune?.pause(); }
-});
+// The music starts with the first tap or key anywhere, which is the soonest a browser allows, unless it was muted before.
+mute.hidden = !sound;
+if (sound) {
+  try { if (localStorage.getItem('balldrop-muted')) sound.mute(true); } catch { /* Storage may be blocked. */ }
+  const wake = (event: Event) => { if (!mute.contains(event.target as Node)) sound.wake(); };
+  for (const touch of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(touch, wake, { capture: true, passive: true });
+  mute.addEventListener('click', () => {
+    const quiet = sound.on;
+    sound.mute(quiet);
+    if (quiet) tune?.pause();
+    try { if (quiet) localStorage.setItem('balldrop-muted', '1'); else localStorage.removeItem('balldrop-muted'); } catch { /* Remembering it is optional. */ }
+  });
+  setInterval(() => sound.update(globe?.near(PLACID.lat, PLACID.lon) ?? 0), 250);
+  showSound();
+}
 function setName(typed: string) {
   const name = [...typed.replace(/\s+/g, ' ').trim()].slice(0, 16).join('');
   who = name.charAt(0).toUpperCase() + name.slice(1);

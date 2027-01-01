@@ -32,45 +32,27 @@ export function popSamples(rate: number, random = Math.random): Float32Array<Arr
   return out.map((v, i) => v / peak * 0.9 * Math.min(1, (out.length - i) / (rate * 0.03)));
 }
 
-export function createPops() {
-  let context: AudioContext | null = null;
-  let master: AudioNode | null = null;
-  let kinds: AudioBuffer[] = [];
+export function createPops(context: AudioContext, out: AudioNode) {
+  // Evens out a sky full of them, and keeps them down with the music.
+  const level = new DynamicsCompressorNode(context, { threshold: -20, ratio: 8 });
+  level.connect(new GainNode(context, { gain: 0.5 })).connect(out);
+  const kinds = Array.from({ length: 6 }, () => {
+    const samples = popSamples(context.sampleRate);
+    const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    return buffer;
+  });
   let last = -Infinity;
   return {
-    /** Call this from a tap, or the browser keeps it quiet. */
-    start() {
-      if (!context) {
-        context = new AudioContext();
-        // Evens out a sky full of them.
-        const level = context.createDynamicsCompressor();
-        level.threshold.value = -20;
-        level.ratio.value = 8;
-        level.connect(context.destination);
-        master = level;
-        kinds = Array.from({ length: 6 }, () => {
-          const samples = popSamples(context!.sampleRate);
-          const buffer = context!.createBuffer(1, samples.length, context!.sampleRate);
-          buffer.copyToChannel(samples, 0);
-          return buffer;
-        });
-      }
-      void context.resume();
-    },
-    stop() { void context?.suspend(); },
     /** `loud` runs from 0 to 1. */
     pop(loud: number) {
-      if (!context || !master || context.state !== 'running' || document.hidden) return;
+      if (context.state !== 'running' || document.hidden) return;
       const since = context.currentTime - last;
       if (since < 0.1) return;
       last = context.currentTime;
-      const source = context.createBufferSource();
-      source.buffer = kinds[Math.floor(Math.random() * kinds.length)]!;
-      source.playbackRate.value = 0.85 + Math.random() * 0.45;
-      const volume = context.createGain();
+      const source = new AudioBufferSourceNode(context, { buffer: kinds[Math.floor(Math.random() * kinds.length)]!, playbackRate: 0.85 + Math.random() * 0.45 });
       // Each is softer when they come thick and fast.
-      volume.gain.value = 0.42 * loud * (since < 0.35 ? 0.55 : 1);
-      source.connect(volume).connect(master);
+      source.connect(new GainNode(context, { gain: 0.42 * loud * (since < 0.35 ? 0.55 : 1) })).connect(level);
       source.start();
     },
   };
