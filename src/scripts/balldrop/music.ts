@@ -10,7 +10,7 @@ const QUIET = 0.2;
 const LOUD = 0.7;
 
 /** The sound of a wide valley: noise that dies away, duller as it goes. */
-function valley(context: AudioContext, seconds = 4.5) {
+export function valley(context: AudioContext, seconds = 4.5) {
   const buffer = context.createBuffer(2, Math.floor(context.sampleRate * seconds), context.sampleRate);
   for (let side = 0; side < 2; side++) {
     const out = buffer.getChannelData(side);

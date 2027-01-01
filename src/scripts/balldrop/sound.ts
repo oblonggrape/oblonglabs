@@ -1,4 +1,5 @@
 // Everything you can hear, behind one mute button.
+import { createBooms } from './booms';
 import { createMusic } from './music';
 
 export function createSound(base: string, onChange: () => void) {
@@ -6,6 +7,7 @@ export function createSound(base: string, onChange: () => void) {
   const master = new GainNode(context, { gain: 0 });
   master.connect(context.destination);
   let music: ReturnType<typeof createMusic> | null = null;
+  let booms: ReturnType<typeof createBooms> | null = null;
   let muted = false;
   let sleep = 0;
 
@@ -18,6 +20,7 @@ export function createSound(base: string, onChange: () => void) {
   context.addEventListener('statechange', () => {
     if (context.state === 'running') {
       music ??= createMusic(context, master, base);
+      booms ??= createBooms(context, master, base);
       master.gain.setTargetAtTime(muted ? 0 : 1, context.currentTime, 0.4);
     }
     onChange();
@@ -38,7 +41,11 @@ export function createSound(base: string, onChange: () => void) {
       else wake();
       onChange();
     },
-    /** `near`, from 0 to 1, is how close you are to the Adirondacks. */
-    update(near: number) { if (!muted && context.state === 'running') music?.update(near); },
+    /** From 0 to 1, `near` is how close you are to the Adirondacks and `cheer` how much of a fireworks show is on. */
+    update(near: number, cheer: number) {
+      if (muted || context.state !== 'running') return;
+      music?.update(near);
+      booms?.update(cheer);
+    },
   };
 }

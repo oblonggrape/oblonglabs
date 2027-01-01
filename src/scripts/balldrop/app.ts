@@ -7,8 +7,10 @@ import { prepareLetters, writeClay } from './letters';
 import { localParts, momentOn, nextMoment, subsolarPoint, type Moment } from './time';
 
 const DROP = 60_000;
-const CELEBRATE = 20_000;
+// The show after the ball lands, and the shorter one after a preview.
+const CELEBRATE = 75_000;
 const PREVIEW = 10_000;
+const PREVIEW_SHOW = 40_000;
 // The party: every ball on the globe takes this long to come down, and then everything dances.
 const PARTY_DROP = 8_000;
 const PARTY = 32_000;
@@ -166,6 +168,8 @@ function arrivals(now: number) {
 
 let shownAlso = '';
 let lastFirework = 0;
+// How much of a fireworks show is on, from 0 to 1, for the sound of it.
+let cheer = 0;
 let nextEcho = 0;
 let lastPlacid = 0;
 let played = '';
@@ -180,6 +184,7 @@ function playTune() {
 function partyOn() {
   const since = performance.now() - partyStarted;
   const left = PARTY_DROP - since;
+  cheer = left <= 0 && since < PARTY - 3000 ? 0.7 : 0;
   const landed = left <= 0;
   say(eyebrow, 'Party');
   say(title, 'Everywhere at once');
@@ -238,7 +243,7 @@ function update() {
   if (previewStarted) {
     remaining = previewStarted + PREVIEW - performance.now();
     length = PREVIEW;
-    if (remaining < -6000) previewStarted = 0;
+    if (remaining < -PREVIEW_SHOW) previewStarted = 0;
   }
   const progress = Math.min(1, Math.max(0, 1 - remaining / length));
   const landed = remaining <= 0 && !gone;
@@ -307,7 +312,10 @@ function update() {
     const waiting = moment === 'midnight' && isNew[i] ? 1 : 0;
     return { progress: left < DROP ? Math.min(1, 1 - left / DROP) : waiting, arrived: isNew[i]! };
   }));
-  globe.aim(featured, previewStarted || (!gone && remaining < 90_000) ? 0.34 : 1.15);
+  // Close in for the drop, then slowly back to take in the whole show.
+  const show = previewStarted ? PREVIEW_SHOW : CELEBRATE;
+  const back = Math.min(1, Math.max(0, (-remaining - 5000) / (show * 0.45)));
+  globe.aim(featured, previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
   globe.drop(featured, progress);
   // The tune plays once, and only for the place in view.
   const arrival = landed && remaining > -CELEBRATE ? `${featured.id} ${previewStarted || time}` : '';
@@ -315,11 +323,19 @@ function update() {
     played = arrival;
     if (sound?.on) playTune();
   }
-  if (landed && remaining > -CELEBRATE && performance.now() - lastFirework > 450) {
-    lastFirework = performance.now();
-    globe.firework();
-    // Everywhere else that has just landed joins in.
-    if (!previewStarted && others.length) globe.firework(others[Math.floor(Math.random() * others.length)]);
+  const on = -remaining;
+  const showing = landed && on < show;
+  cheer = showing && on < show - 5000 ? 1 : 0;
+  if (showing) {
+    // A big opening, then waves that build and ease off, and everything at once to finish.
+    const wave = on < 8000 || (on > show - 14_000 && on < show - 3000) ? 1 : 0.5 - 0.5 * Math.cos(on / 1000 * Math.PI * 2 / 11);
+    if (performance.now() - lastFirework > (page.classList.contains('clay') ? 520 - 370 * wave : 620 - 250 * wave)) {
+      lastFirework = performance.now();
+      globe.firework();
+      globe.light(featured.lat, featured.lon, 0.07 + 0.13 * back);
+      // Everywhere else that has just landed joins in.
+      if (!previewStarted && others.length) globe.firework(others[Math.floor(Math.random() * others.length)]);
+    }
   }
   // Nothing is drawn while the page is out of sight, so none pile up for later.
   if (document.hidden) return;
@@ -430,7 +446,7 @@ if (sound) {
     if (quiet) tune?.pause();
     try { if (quiet) localStorage.setItem('balldrop-muted', '1'); else localStorage.removeItem('balldrop-muted'); } catch { /* Remembering it is optional. */ }
   });
-  setInterval(() => sound.update(globe?.near(PLACID.lat, PLACID.lon) ?? 0), 250);
+  setInterval(() => sound.update(globe?.near(PLACID.lat, PLACID.lon) ?? 0, cheer), 250);
   showSound();
 }
 function setName(typed: string) {
