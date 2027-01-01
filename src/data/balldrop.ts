@@ -1,6 +1,7 @@
 // Every stop on the /balldrop/ globe. Add an entry to add a stop.
 // `zone` is an IANA time zone, so daylight saving is handled for you.
 // `image` (optional) is a picture under public/ that replaces the plain ball, such as '/balldrop/art/pickle.png'.
+// `looking` (optional) turns the camera that many degrees clockwise from north, so that a neighbour isn't hidden.
 // Where several stops share a moment, the one listed first gets the camera.
 export interface Stop {
   id: string;
@@ -12,13 +13,15 @@ export interface Stop {
   object: string;
   color: string;
   image?: string;
+  looking?: number;
 }
 
 const stop = (id: string, name: string, region: string, lat: number, lon: number, zone: string, object = 'ball', color = '#FBC02D'): Stop =>
   ({ id, name, region, lat, lon, zone, object, color });
 
 export const stops: Stop[] = [
-  stop('new-york', 'Times Square', 'New York', 40.758, -73.9855, 'America/New_York', 'crystal ball', '#DDF1FF'),
+  // Lake Placid is due north of it.
+  { ...stop('new-york', 'Times Square', 'New York', 40.758, -73.9855, 'America/New_York', 'crystal ball', '#DDF1FF'), looking: -28 },
   stop('raleigh', 'Raleigh', 'North Carolina', 35.7796, -78.6382, 'America/New_York', 'acorn', '#C77B3A'),
   stop('mount-olive', 'Mount Olive', 'North Carolina', 35.1968, -78.0667, 'America/New_York', 'pickle', '#6FBF3A'),
   stop('atlanta', 'Atlanta', 'Georgia', 33.749, -84.388, 'America/New_York', 'peach', '#FF9966'),
@@ -58,4 +61,10 @@ export const stops: Stop[] = [
   stop('anchorage', 'Anchorage', 'Alaska', 61.2181, -149.9003, 'America/Anchorage'),
   stop('honolulu', 'Honolulu', 'Hawaii', 21.3069, -157.8583, 'Pacific/Honolulu'),
   stop('pago-pago', 'Pago Pago', 'American Samoa', -14.2756, -170.702, 'Pacific/Pago_Pago'),
+  stop('boston', 'Boston', 'Massachusetts', 42.3601, -71.0589, 'America/New_York'),
+  { ...stop('washington', 'Washington', 'DC', 38.9072, -77.0369, 'America/New_York'), looking: -25 },
+  { ...stop('rochester', 'Rochester', 'New York', 43.1566, -77.6088, 'America/New_York'), looking: 20 },
+  { ...stop('lake-placid', 'Lake Placid', 'New York', 44.2795, -73.9799, 'America/New_York'), looking: 25 },
+  stop('san-francisco', 'San Francisco', 'California', 37.7749, -122.4194, 'America/Los_Angeles'),
+  stop('portland', 'Portland', 'Oregon', 45.5152, -122.6784, 'America/Los_Angeles'),
 ];

@@ -413,7 +413,18 @@ trees = trees.filter(tree => {
   return near >= 14;
 });
 const feet = Object.fromEntries(stops.map(stop => [stop.id, ground(stop.lat, stop.lon)]));
-await writeFile(`${folder}clay-props.json`, JSON.stringify({ peaks, trees, feet }));
+// Western New York, where the buffalo roam (src/scripts/balldrop/herd.ts), blended the way the page blends the ground.
+const pasture = { south: 40.6, west: -82, step: 0.2, columns: 36, heights: [] };
+for (let row = 0; row < 18; row++) for (let column = 0; column < pasture.columns; column++) {
+  const [lat, lng] = [pasture.south + row * pasture.step, pasture.west + column * pasture.step];
+  let sum = ground(lat, lng) * 0.16;
+  for (let i = 0; i < 12; i++) {
+    const out = i % 2 ? 0.12 : 0.24;
+    sum += ground(lat + Math.sin(i * Math.PI / 6) * out, lng + Math.cos(i * Math.PI / 6) * out / Math.cos(lat * RAD)) * 0.07;
+  }
+  pasture.heights.push(round(sum));
+}
+await writeFile(`${folder}clay-props.json`, JSON.stringify({ peaks, trees, feet, pasture }));
 console.log(`Wrote clay-props.json: ${peaks.length} peaks, ${trees.length} trees`);
 
 // ---- Your art --------------------------------------------------------------------------------------

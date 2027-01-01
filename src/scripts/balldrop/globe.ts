@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { handmade, handmadeFragment } from './clay-handmade';
 import { createClayDrop } from './clay-drops';
 import { createClayLandmarks } from './clay-landmarks';
+import { createHerd } from './herd';
 import { clayey, strokes } from './clay-stuff';
 import { createClouds } from './clouds';
 import { createPokes } from './pokes';
@@ -137,6 +138,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   let backdrop: ReturnType<typeof createBackdrop> | null = null;
   let props: THREE.Group | null = null;
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
+  let herd: ReturnType<typeof createHerd> | null = null;
   let clouds: ReturnType<typeof createClouds> | null = null;
   // Of the drops and landmarks, which move about.
   let shade: ReturnType<typeof createShadows> | null = null;
@@ -248,8 +250,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   }
 
   // Camera: the point it looks at, and how far off the surface it sits.
-  const view = { lat: 20, lon: -40, distance: 2.4 };
-  const goal = { lat: 20, lon: -40, distance: 2.4 };
+  // `swing` is how far the camera is turned from north, in radians.
+  const view = { lat: 20, lon: -40, distance: 2.4, swing: 0 };
+  const goal = { lat: 20, lon: -40, distance: 2.4, swing: 0 };
   let zoom = 1;
   let free = false;
   let farthest = 2.4;
@@ -275,8 +278,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (after > 0) zoom = clampZoom(zoom * before / after);
     } else if (travelled > 4) {
       if (!free) { Object.assign(goal, view); free = true; onDrag(); }
-      goal.lon -= dx * view.distance * 0.09;
-      goal.lat = Math.min(80, Math.max(-80, goal.lat + dy * view.distance * 0.09));
+      // The ground follows the finger, whichever way the camera is turned.
+      const [across, along] = [Math.cos(view.swing), Math.sin(view.swing)];
+      goal.lon -= (dx * across - dy * along) * view.distance * 0.09;
+      goal.lat = Math.min(80, Math.max(-80, goal.lat + (dy * across + dx * along) * view.distance * 0.09));
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   });
@@ -335,7 +340,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     // The nearest thing standing in the way, or the ground itself.
     let up = bottom?.normalize() ?? null;
     let reach = wide;
-    for (const thing of [...peaks, ...(landmarks?.casters ?? [])]) {
+    for (const thing of [...peaks, ...(landmarks?.casters ?? []), ...(herd?.casters ?? [])]) {
       low.copy(thing.up).multiplyScalar(ground.radius);
       high.copy(thing.up).multiplyScalar(ground.radius + thing.tall);
       if (ray.distanceSqToSegment(low, high, met) > (thing.wide * 0.75) ** 2) continue;
@@ -413,6 +418,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       props = createProps(data, tiles, sheet, uniforms, onGlobe);
       landmarks = createClayLandmarks(onGlobe);
       props.add(landmarks.group);
+      // They keep off the round base of every drop, 0.0215 across at full size.
+      herd = createHerd(onGlobe, data.pasture, stops.map((stop, index) => ({ up: ups[index]!, round: () => 0.0215 * sizeOf(stop) })), still);
+      props.add(herd.group);
       clouds = createClouds(uniforms, still);
       props.add(clouds.group);
       const ranges = createShadows(uniforms, data.peaks.length);
@@ -421,7 +429,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
       data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
       // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length);
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length);
       props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
@@ -525,7 +533,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay') landmarks?.casters.forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (look === 'clay' && landmarks && herd) [...landmarks.casters, ...herd.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -579,7 +587,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     setDrops(next: DropState[]) { states = next; },
     /** Where to look unless the visitor has dragged away. `distance` null means the whole globe. */
     aim(stop: Stop, distance: number | null) {
-      if (!free) { goal.lat = stop.lat; goal.lon = stop.lon; }
+      if (!free) { goal.lat = stop.lat; goal.lon = stop.lon; goal.swing = (stop.looking ?? 0) * RAD; }
       goal.distance = distance ?? farthest;
     },
     /** Puts the ball `progress` of the way down the pole at `stop`. */
@@ -626,7 +634,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       uniforms.dance.value.y = now / 1000 * Math.PI * 2 * 1.1 % (Math.PI * 400);
       if (party) {
         // Round and round, unless someone has taken hold of it.
-        if (!free) { goal.lat = 33; if (!still) goal.lon += delta * 11; }
+        if (!free) { goal.lat = 33; goal.swing = 0; if (!still) goal.lon += delta * 11; }
         // Further back on a tall, narrow screen, which sees less to either side.
         goal.distance = Math.min(farthest, camera.aspect < 1 ? 1.9 : 1.2);
       }
@@ -643,23 +651,28 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       view.lat += (goal.lat - view.lat) * ease;
       view.lon += turn * ease;
       view.distance *= Math.pow(distance / view.distance, ease);
+      // North stays up on the whole globe.
+      const swung = goal.swing * (1 - THREE.MathUtils.smoothstep(view.distance, 0.6, 1.1));
+      view.swing += (swung - view.swing) * ease;
 
       // Look straight down from far away, and tip towards the horizon up close so the drop shows from the side.
       const target = onGlobe(view.lat, view.lon);
       const north = new THREE.Vector3(-Math.sin(view.lat * RAD) * Math.cos(view.lon * RAD), Math.cos(view.lat * RAD), Math.sin(view.lat * RAD) * Math.sin(view.lon * RAD));
       const tilt = 1.1 * THREE.MathUtils.smoothstep(2 - view.distance, 0, 1.6);
-      camera.position.copy(target).addScaledVector(target, Math.cos(tilt) * view.distance).addScaledVector(north, -Math.sin(tilt) * view.distance);
-      camera.up.copy(north);
+      const ahead = north.clone().applyAxisAngle(target, -view.swing);
+      camera.position.copy(target).addScaledVector(target, Math.cos(tilt) * view.distance).addScaledVector(ahead, -Math.sin(tilt) * view.distance);
+      camera.up.copy(ahead);
       camera.lookAt(target.clone().multiplyScalar(1 + 0.035 * Math.sin(tilt)));
       lamp.position.copy(camera.position);
       if (look === 'clay') {
         // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-        uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
+        uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(ahead, 0.55).addScaledVector(right, -0.65).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
         aimGround(uniforms.facing.value, uniforms.reach, camera.position);
         landmarks?.update(grown());
         landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
+        herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         clouds?.update(now, camera.position, target, uniforms.dance.value);
         if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
       }

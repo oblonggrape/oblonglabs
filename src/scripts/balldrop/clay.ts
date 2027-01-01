@@ -12,6 +12,8 @@ export interface ClayProps {
   trees: [number, number, number, number, number][];
   /** How far from the centre the ground is under each stop. */
   feet: Record<string, number>;
+  /** The same over western New York, where the buffalo roam: a grid in degrees, from the south-west corner, row by row. */
+  pasture: { south: number; west: number; step: number; columns: number; heights: number[] };
 }
 
 type Moving = Record<'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
