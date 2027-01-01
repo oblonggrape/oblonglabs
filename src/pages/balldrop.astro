@@ -1,13 +1,16 @@
 ---
 import PreviewHead from '../components/PreviewHead.astro';
 import Logo from '../components/Logo.astro';
+import GlobeSettings from '../components/GlobeSettings.astro';
+import Forecast from '../components/Forecast.astro';
 import { withBase } from '../data/site';
 
-// The same globe also lives at /earthmode/, the everyday address. This one is kept for the holiday.
+// The same globe also lives at /earthmode/, the everyday address: world times, weather and sleepy friends.
+// Countdowns and everything else about New Year's stay on this one.
 const { everyday = false } = Astro.props;
 const name = everyday ? 'Earth Mode' : 'Ball Drop';
 const title = `${name} — Oblong Grape`;
-const description = everyday ? 'A clay Earth to wander, with tonight’s real clouds and tiny friends who help you sleep.' : 'A year-round ball drop. Follow midnight around the globe.';
+const description = everyday ? 'A clay Earth to wander, with today’s real clouds, the weather anywhere and tiny friends who help you sleep.' : 'A year-round ball drop. Follow midnight around the globe.';
 ---
 <!doctype html>
 <html lang="en">
@@ -22,16 +25,21 @@ const description = everyday ? 'A clay Earth to wander, with tonight’s real cl
     {Astro.site && <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />}
   </head>
   <body>
-    <main data-balldrop data-base={withBase('/balldrop/')}>
-      <canvas data-canvas aria-label="Globe showing where the next ball drops. Drag to turn it, scroll or pinch to zoom."></canvas>
+    <main data-balldrop data-everyday={everyday || undefined} data-base={withBase('/balldrop/')}>
+      <canvas data-canvas aria-label={`Globe showing ${everyday ? 'the Earth in clay' : 'where the next ball drops'}. Drag to turn it, scroll or pinch to zoom.`}></canvas>
       <header>
         <a href={withBase('/')} aria-label="Oblong Grape home"><Logo /></a>
         <div>
           <a href={withBase('/')}>oblong grape</a>
           <h1>{name}</h1>
-          {everyday && <a class="back" href={withBase('/balldrop/')}>Ball Drop ›</a>}
+          {everyday ? <a class="back" href={withBase('/balldrop/')} data-drop-day hidden>Ball Drop ›</a> : <a class="back" href={withBase('/earthmode/')}>Earth Mode ›</a>}
         </div>
       </header>
+      {everyday && <div class="corner">
+        <button type="button" data-mute hidden>Unmute</button>
+        <button type="button" data-toggle aria-expanded="false" aria-controls="settings">Settings</button>
+        <GlobeSettings everyday />
+      </div>}
       <div class="label" data-label hidden></div>
       <div class="label" data-planet hidden></div>
       <button type="button" class="memento" data-memento aria-label="Watch the New Year's drop again" hidden>
@@ -63,51 +71,18 @@ const description = everyday ? 'A clay Earth to wander, with tonight’s real cl
         <p class="problem" data-problem></p>
         <p class="also" hidden><span>Also dropping</span> <span data-also></span></p>
         <p class="upcoming" data-upcoming></p>
+        {everyday && <ul class="times" data-times aria-label="The time around the world"></ul>}
         <div class="actions">
           <button type="button" data-party aria-pressed="false">Party</button>
           <button type="button" data-rewatch hidden>Rewatch</button>
-          <button type="button" data-toggle aria-expanded="true" aria-controls="settings">Settings</button>
+          {everyday ? <button type="button" data-weather>Weather</button> : <button type="button" data-toggle aria-expanded="true" aria-controls="settings">Settings</button>}
           <button type="button" data-share>Share</button>
-          <button type="button" data-mute hidden>Unmute</button>
+          {!everyday && <button type="button" data-mute hidden>Unmute</button>}
           <button type="button" data-recenter hidden>Recenter</button>
         </div>
-        <div class="controls" id="settings" data-settings>
-          <label class="field"><span>Name</span> <input data-name type="text" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Whose New Year is it?" /></label>
-          <div class="modes" role="group" aria-label="Camera">
-            <button type="button" data-follow aria-pressed="true">Follow</button>
-            <button type="button" data-stay aria-pressed="false">Stay here</button>
-          </div>
-          <div class="modes" role="group" aria-label="Look">
-            <button type="button" data-real aria-pressed="false">Real</button>
-            <button type="button" data-clay aria-pressed="true">Clay</button>
-          </div>
-          <label class="field"><span>Place</span> <select data-where></select></label>
-          <div class="field">
-            <span>Day</span>
-            <div class="pair">
-              <select data-days aria-label="Day">
-                <option value="">Next one</option>
-                <option value="pick">Pick a day</option>
-              </select>
-              <input data-day type="date" aria-label="Date of the drop" hidden />
-            </div>
-          </div>
-          <div class="field">
-            <span>Time</span>
-            <div class="pair">
-              <select data-when aria-label="Time of the drop">
-                <option value="midnight">Midnight</option>
-                <option value="sunrise">Sunrise</option>
-                <option value="noon">Noon</option>
-                <option value="sunset">Sunset</option>
-                <option value="clock">Pick a time</option>
-              </select>
-              <input data-clock type="time" value="17:00" aria-label="Time of day" hidden />
-            </div>
-          </div>
-          <button type="button" data-preview>Preview a drop</button>
-        </div>
-        <p class="credit">Imagery: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. Clouds: <a href="https://nowcoast.noaa.gov/">NOAA satellites</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span></p>
+        {!everyday && <GlobeSettings />}
+        <p class="credit">Imagery: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. Clouds: <a href="https://nowcoast.noaa.gov/">NOAA satellites</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
+        {everyday && <Forecast />}
       </section>
     </main>
     <script>import '../scripts/balldrop/app';</script>
@@ -256,6 +231,60 @@ const description = everyday ? 'A clay Earth to wander, with tonight’s real cl
   main.folded .panel [data-party] {text-shadow:none;}
   main.folded.bright .panel {color:#1d2547;text-shadow:0 0 4px #fff,0 0 12px #fff,0 0 18px #fff;}
   main.folded.bright :is(.eyebrow,.subtitle,.local,.also,.credit) {color:#1d2547;}
+  /* ---- Earth Mode: no countdowns, and the menus are slabs of clay. ---- */
+  main[data-everyday] {--slab:url('/balldrop/clay-snow.jpg');}
+  main[data-everyday] :is([data-party],[data-rewatch],.field,.modes:has([data-follow]),[data-preview]) {display:none;}
+  main[data-everyday] .panel {width:372px;max-height:calc(100% - 120px);}
+  .corner {position:absolute;top:max(20px,env(safe-area-inset-top));right:18px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:200px;}
+  .corner button,.to-drop,main.folded .panel :is(.times,.forecast) button,main[data-everyday] .panel .actions button {min-height:40px;padding:8px 14px;border:0;border-radius:14px 16px 13px 17px;background:#f3e6d0;color:#2b2540;font-size:14px;font-weight:600;text-shadow:none;box-shadow:inset 0 2px 1px rgb(255 255 255 / .7),inset 0 -3px 4px rgb(90 60 50 / .22),0 3px 8px rgb(8 12 44 / .3);}
+  main[data-everyday] .panel .actions button[data-weather] {background:#f6b92b;}
+  .corner .controls {width:200px;margin:0;padding:12px;border:0;border-radius:20px 22px 19px 23px;background:#fbf3e4 var(--slab) center/420px;background-blend-mode:multiply;box-shadow:inset 0 2px 1px rgb(255 255 255 / .9),inset 0 -5px 7px rgb(120 90 70 / .2),0 7px 18px rgb(8 12 44 / .38);}
+  .corner .modes {gap:6px;}
+  .corner .modes button {border-radius:12px 14px 11px 15px;box-shadow:inset 0 1px 1px rgb(255 255 255 / .6),inset 0 -2px 3px rgb(90 60 50 / .2);}
+  .corner .modes button[aria-pressed="true"] {background:#3a8bea;color:#fff;}
+  .to-drop {display:flex;align-items:center;justify-content:center;background:#e6d8c2;text-decoration:none;}
+  main.lids .corner {opacity:0;pointer-events:none;}
+  .corner {transition:opacity 1.2s;}
+  /* A little square of sky with the weather pressed onto it. */
+  .sky {display:block;flex:none;width:var(--size,38px);height:var(--size,38px);border-radius:28% 32% 27% 33%;background-color:#4f9fe6;background-image:var(--slab);background-size:300px;background-blend-mode:multiply;box-shadow:inset 0 1px 1px rgb(255 255 255 / .5),inset 0 -2px 3px rgb(20 30 70 / .3);}
+  .sky::after {content:'';display:block;width:100%;height:100%;background:url('/balldrop/clay-sky.webp') calc(var(--col) * 100% / 3) calc(var(--row) * 50%) / 400% 300%;}
+  .sky[data-tone="night"] {background-color:#38457f;}
+  .sky[data-tone="dull"] {background-color:#8fa3bd;}
+  .times {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 0;padding:0;list-style:none;}
+  main.folded .panel .times button {display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px 6px 7px;text-align:left;font-weight:500;line-height:1.25;}
+  .times b {display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .times span {min-width:0;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  main.forecasting .panel > :not(.forecast) {display:none;}
+  main.folded .panel .forecast {position:relative;padding:18px;border-radius:22px 25px 21px 27px;background:#fbf3e4 var(--slab) center/520px;background-blend-mode:multiply;color:#2b2540;text-shadow:none;pointer-events:auto;box-shadow:inset 0 2px 1px rgb(255 255 255 / .9),inset 0 -6px 8px rgb(120 90 70 / .22),0 9px 22px rgb(8 12 44 / .4);}
+  .forecast:focus {outline:none;}
+  .forecast h2 {margin:0;padding-right:36px;font-size:22px;}
+  .forecast .when {margin-top:3px;color:#4d4560;font-size:13px;}
+  main.folded .panel .forecast .shut {position:absolute;top:8px;right:8px;width:40px;padding:0;background:none;box-shadow:none;color:#5c5470;font-size:22px;line-height:1;}
+  .hero {display:flex;align-items:center;gap:14px;margin-top:12px;}
+  .hero .sky {--size:104px;}
+  .degrees {font-size:54px;font-weight:600;letter-spacing:-.04em;line-height:1;}
+  main.lettered .degrees .plain-degrees {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .clay-degrees {display:none;align-items:center;margin-left:-4px;filter:drop-shadow(0 2px 2px rgb(60 40 50 / .35));}
+  main.lettered .clay-degrees {display:flex;}
+  main.lettered .clay-degrees .clay-text {display:block;font-size:80px;}
+  .clay-degrees .word {margin:0;}
+  /* Pale on the sheet, and coloured like the numbers. */
+  .clay-degrees i {--at:33.333% 100%;align-self:flex-start;width:60px;height:60px;margin:-4px -14px 0 -18px;background:#e5504a url('/balldrop/clay-sky.webp') var(--at) / 240px 180px;background-blend-mode:multiply;-webkit-mask:url('/balldrop/clay-sky.webp') var(--at) / 240px 180px;mask:url('/balldrop/clay-sky.webp') var(--at) / 240px 180px;}
+  .clay-degrees i.minus {--at:66.667% 100%;align-self:center;margin:0 -10px 0 -12px;background-color:#ab51c6;}
+  .sums {margin-top:4px;font-size:14px;font-weight:600;}
+  .more {margin-top:12px;color:#4d4560;font-size:13px;line-height:1.5;}
+  .hours {display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:14px 0 0;padding:0;list-style:none;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;}
+  .hours .sky {margin:4px auto;--size:38px;}
+  .hours b {font-size:13px;}
+  .search {display:flex;gap:8px;margin-top:14px;}
+  .search input {flex:1;min-width:0;min-height:40px;border:0;border-radius:13px 15px 12px 16px;background:#fffaf0;color:#2b2540;font-size:16px;box-shadow:inset 0 2px 4px rgb(90 60 50 / .3);cursor:text;}
+  .search input::placeholder {color:#7b728a;}
+  .found {display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none;}
+  .found:empty {display:none;}
+  main.folded .panel .found button {width:100%;text-align:left;}
+  .hint {margin-top:10px;color:#4d4560;font-size:12px;line-height:1.45;}
+  .hint:empty {display:none;}
+  .hint a {color:inherit;}
   @media(max-width:720px) {
     header {left:8px;}
     .logo-symbol {width:46px;height:46px;}
@@ -276,5 +305,15 @@ const description = everyday ? 'A clay Earth to wander, with tonight’s real cl
     .also::-webkit-scrollbar {display:none;}
     .also button {min-height:30px;font-size:12px;}
     .upcoming {display:none;}
+    /* World times are one row to swipe along. */
+    main[data-everyday] .panel {width:auto;max-height:80%;}
+    .corner {right:10px;gap:6px;max-width:190px;}
+    .corner > button {padding-inline:10px;font-size:13px;}
+    main[data-everyday] h1 {font-size:26px;}
+    .times {display:flex;overflow-x:auto;scrollbar-width:none;margin:10px -16px 0;padding:3px 16px 10px;scroll-snap-type:x proximity;scroll-padding:16px;pointer-events:auto;}
+    .times::-webkit-scrollbar {display:none;}
+    .times li {flex:none;min-width:132px;scroll-snap-align:start;}
+    main.folded .panel .forecast {margin:0 -6px;padding:16px;}
+    .hero .sky {--size:92px;}
   }
 </style>

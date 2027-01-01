@@ -743,6 +743,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       const foot = onGlobe(stop.lat, stop.lon, standing(stop));
       return facing(onGlobe(stop.lat, stop.lon)) ? project(foot) : null;
     },
+    /** Where the ground at any place is on the screen, or null when it is round the back. */
+    placeAt({ lat, lon }: { lat: number; lon: number }) {
+      const up = onGlobe(lat, lon);
+      return facing(up) ? project(up.clone().multiplyScalar(1 + (look === 'clay' ? CLAY_GROUND : 0))) : null;
+    },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
       const top = signs[stops.indexOf(stop)]?.visible ? 0.044 : 0.032;

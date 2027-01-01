@@ -1,6 +1,8 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
+// /earthmode/ is the same globe without any of the countdowns: see earth.ts for what it has instead.
 import { watchVolcanoes } from './eruptions';
 import { heavens } from './heavens';
+import { createEarth } from './earth';
 import { createSound } from './sound';
 import { createTalk } from './talk';
 import { watchWeather } from './weather';
@@ -29,6 +31,7 @@ const TUNE: string = '';
 const PLACID = { lat: 44.2795, lon: -73.9799, spread: 0.055, at: Date.parse('2027-01-01T00:00:00-05:00'), show: 80_000, after: 170_000 };
 
 const page = document.querySelector<HTMLElement>('[data-balldrop]')!;
+const everyday = 'everyday' in page.dataset;
 const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(`[data-${name}]`)!;
 const canvas = find<HTMLCanvasElement>('canvas');
 const panel = find('panel');
@@ -131,6 +134,7 @@ function lastNewYear(now: number) {
 for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
 
 function choose(stop: Stop) {
+  if (earth) { earth.goToStop(stop); return; }
   petting = false;
   mode = 'stay';
   chosen = stop;
@@ -159,14 +163,22 @@ let visiting: { lat: number; lon: number } | null = null;
 // Or keeping up with the cats, after petting one.
 let petting = false;
 const talk = createTalk(page, () => globe, friend => {
-  if (friend) { petting = false; globe?.recenter(); }
+  if (friend) { petting = false; earth?.close(); globe?.recenter(); }
   visiting = friend;
 });
+const earth = everyday ? createEarth(page, clock, home, () => {
+  if (talk.talking) talk.close();
+  petting = false;
+  globe?.recenter();
+  recenter.hidden = true;
+}) : null;
+const dropDay = page.querySelector<HTMLElement>('[data-drop-day]');
 
 try {
   globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
     if (!page.classList.contains('exploring') || partyStarted || previewStarted || petting) return;
     if (talk.talking) talk.close();
+    earth?.close();
     petting = true;
     globe?.recenter();
   } });
@@ -178,7 +190,7 @@ try {
 /** Whoever turns up after their midnight sees it happen first, once. */
 let caughtUp = false;
 function catchUp() {
-  if (caughtUp) return;
+  if (caughtUp || everyday) return;
   caughtUp = true;
   const now = clock();
   if (now < newYear(home) + CELEBRATE || now > newYear(home) + 31 * DAY || day || moment !== 'midnight' || partyStarted || previewStarted) return;
@@ -335,9 +347,14 @@ function update() {
     const group = together(queue[0]!);
     featured = favoured && group.includes(favoured) ? favoured : group[0]!;
   }
-  // Once it is over, the poles and balls all go, and the world is there to wander round.
-  const exploring = !previewStarted && !day && moment === 'midnight' && isOver(now);
-  if (exploring && mode === 'follow') featured = home;
+  // At /earthmode/ there are no poles or balls, and the world is there to wander round.
+  const exploring = everyday;
+  if (exploring) {
+    featured = home;
+    earth?.update(now);
+    // The way to the drop is out on the day of it, until it is over where the visitor is. Otherwise it is in the settings.
+    if (dropDay) dropDay.hidden = isOver(now);
+  }
   page.classList.toggle('exploring', exploring);
   const again = previewStarted ? rewatching : null;
   if (again) featured = again;
@@ -358,10 +375,10 @@ function update() {
   const dropping = remaining <= length && !gone;
 
   say(eyebrow, again ? 'Once more' : previewStarted ? 'Preview' : gone ? 'Already dropped' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
-  say(title, exploring && mode === 'follow' ? 'Explore the Earth' : featured.name);
+  say(title, exploring ? 'Explore the Earth' : featured.name);
   say(subtitle, `${featured.region} · ${featured.object}`);
   say(countdown, time === null || gone ? '—' : span(remaining));
-  say(local, exploring ? (mode === 'follow' ? 'Drag to travel. Tap anything.' : `${zoneTime(now, featured.zone)} there`)
+  say(local, exploring ? 'Drag to travel. Tap anything.'
     : time === null ? `No ${moment} here ${day ? 'that day' : 'for the next two days'}.`
     : again ? `It was ${zoneTime(time, featured.zone)} there`
     : gone ? `It dropped ${zoneTime(time, featured.zone)} there. Pick another day.`
@@ -436,7 +453,8 @@ function update() {
   const cats = petting ? globe.cats() : null;
   if (visiting) globe.aim(visiting, talk.closeness);
   else if (cats) globe.aim(cats, 0.19);
-  else globe.aim(featured, exploring && mode === 'follow' ? 1.5 : previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
+  else if (earth?.spot) globe.aim(earth.spot, 0.62);
+  else globe.aim(featured, exploring ? 1.5 : previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
   globe.drop(featured, progress);
   // The tune plays once, and only for the place in view.
   const arrival = landed && remaining > -CELEBRATE ? `${featured.id} ${previewStarted || time}` : '';
@@ -508,14 +526,14 @@ function frame() {
     page.style.setProperty('--panel', `${narrow ? panel.offsetHeight : 0}px`);
     page.classList.toggle('bright', globe.bright);
     const stop = shown();
-    const at = globe.labelAt(stop);
-    label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted) || label.classList.contains('away');
+    const at = earth ? earth.spot && !visiting && !petting ? globe.placeAt(earth.spot) : null : globe.labelAt(stop);
+    label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted) || (!earth && label.classList.contains('away'));
     if (at) {
-      say(label, stop.name);
+      say(label, earth ? earth.tag : stop.name);
       label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
     }
-    // All that is left of New Year's once it is over: a tiny sign where the visitor had theirs. Tap it to see it again.
-    const spot = page.classList.contains('exploring') && !partyStarted ? globe.spotAt(home) : null;
+    // Once it is over: a tiny sign where the visitor had theirs. Tap it to see it again.
+    const spot = !everyday && !partyStarted && !previewStarted && isOver(clock()) ? globe.spotAt(home) : null;
     memento.hidden = !spot;
     if (spot) memento.style.transform = `translate(${spot.x}px, ${spot.y}px) translate(-50%, -100%)`;
     talk.update(page.classList.contains('exploring') && !partyStarted);
@@ -566,20 +584,28 @@ dayInput.addEventListener('change', setDay);
 function showSettings(open: boolean) {
   settings.hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
-  page.classList.toggle('folded', !open);
+  page.classList.toggle('folded', everyday || !open);
 }
 toggle.addEventListener('click', () => showSettings(settings.hidden));
-showSettings(window.innerWidth > 720);
+showSettings(!everyday && window.innerWidth > 720);
+if (everyday) {
+  // There it is a little menu in the corner, which goes away again.
+  document.addEventListener('pointerdown', event => { if (!settings.hidden && !(event.target as Element).closest('.corner')) showSettings(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !settings.hidden) { showSettings(false); toggle.focus(); } });
+}
 
 // A link that opens on this place, and on the day and time if they are not the usual ones.
 share.addEventListener('click', async () => {
   const stop = shown();
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('place', stop.id);
+  // Where the visitor is never goes into a link.
+  const at = earth?.spot;
+  if (at?.town) url.searchParams.set('town', String(at.town));
+  else if (at?.stop || !earth) url.searchParams.set('place', at?.stop ?? stop.id);
   if (moment !== 'midnight') url.searchParams.set('at', moment);
   if (day) url.searchParams.set('day', day);
   try {
-    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `${page.querySelector('h1')!.textContent}: ${stop.name}`, url: url.href });
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: [page.querySelector('h1')!.textContent, earth ? at?.town || at?.stop ? at.name : '' : stop.name].filter(Boolean).join(': '), url: url.href });
     else {
       await navigator.clipboard.writeText(url.href);
       share.textContent = 'Link copied';
@@ -670,6 +696,8 @@ const sentDay = link.get('day') ?? '';
 if (/^\d{4}-\d{2}-\d{2}$/.test(sentDay)) { days.value = 'pick'; dayInput.value = sentDay; setDay(); }
 const sentPlace = stops.find(stop => stop.id === link.get('place'));
 if (sentPlace) choose(sentPlace);
+const sentTown = Number(link.get('town'));
+if (earth && Number.isSafeInteger(sentTown) && sentTown > 0) earth.goToTown(sentTown).catch(() => { /* Then it opens on the whole Earth. */ });
 
 update();
 requestAnimationFrame(frame);

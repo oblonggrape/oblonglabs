@@ -1,0 +1,46 @@
+---
+// What can be set on the globe. Everything to do with a countdown is hidden at /earthmode/ by the page's styles.
+import { withBase } from '../data/site';
+const { everyday = false } = Astro.props;
+---
+<div class="controls" id="settings" data-settings hidden={everyday}>
+  <label class="field"><span>Name</span> <input data-name type="text" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Whose New Year is it?" /></label>
+  <div class="modes" role="group" aria-label="Camera">
+    <button type="button" data-follow aria-pressed="true">Follow</button>
+    <button type="button" data-stay aria-pressed="false">Stay here</button>
+  </div>
+  <div class="modes" role="group" aria-label="Look">
+    <button type="button" data-real aria-pressed="false">Real</button>
+    <button type="button" data-clay aria-pressed="true">Clay</button>
+  </div>
+  <label class="field"><span>Place</span> <select data-where></select></label>
+  <div class="field">
+    <span>Day</span>
+    <div class="pair">
+      <select data-days aria-label="Day">
+        <option value="">Next one</option>
+        <option value="pick">Pick a day</option>
+      </select>
+      <input data-day type="date" aria-label="Date of the drop" hidden />
+    </div>
+  </div>
+  <div class="field">
+    <span>Time</span>
+    <div class="pair">
+      <select data-when aria-label="Time of the drop">
+        <option value="midnight">Midnight</option>
+        <option value="sunrise">Sunrise</option>
+        <option value="noon">Noon</option>
+        <option value="sunset">Sunset</option>
+        <option value="clock">Pick a time</option>
+      </select>
+      <input data-clock type="time" value="17:00" aria-label="Time of day" hidden />
+    </div>
+  </div>
+  <button type="button" data-preview>Preview a drop</button>
+  {everyday && <div class="modes" role="group" aria-label="Degrees">
+    <button type="button" data-fahrenheit aria-pressed="true">°F</button>
+    <button type="button" data-celsius aria-pressed="false">°C</button>
+  </div>}
+  {everyday && <a class="to-drop" href={withBase('/balldrop/')}>Ball Drop ›</a>}
+</div>
