@@ -79,7 +79,7 @@ function moonModel() {
     const share = i / along * 2 - 1;
     const angle = share * 1.85;
     // Thinner towards the tips, which are rounded off like the end of a finger.
-    const tip = Math.max(0, (Math.abs(share) - 0.85) / 0.15);
+    const tip = THREE.MathUtils.clamp((Math.abs(share) - 0.85) / 0.15, 0, 1);
     const thick = 0.37 * (1 - 0.56 * Math.abs(share) ** 1.8) * Math.max(0.03, Math.sqrt(1 - tip * tip));
     for (let j = 0; j < around; j++) {
       const turn = j / around * Math.PI * 2;
