@@ -1,13 +1,13 @@
 // The music: one long loop cut into short pieces, so that it starts quickly and never fills a phone's memory.
 
 /** How public/balldrop/music/ is cut up: every piece has `spare` extra seconds of its neighbours at both ends. */
-export const PIECES: number = 0;
-const LENGTH = 15;
+export const PIECES: number = 14;
+const LENGTH = 288 / 14;
 const SPARE = 0.25;
 const FADE = 0.03;
 // How loud it is out in the world, and right up by the Adirondacks.
-const QUIET = 0.13;
-const LOUD = 0.42;
+const QUIET = 0.2;
+const LOUD = 0.7;
 
 /** The sound of a wide valley: noise that dies away, duller as it goes. */
 function valley(context: AudioContext, seconds = 4.5) {
