@@ -26,7 +26,7 @@ const SPEED = 0.28;
 /** The clouds are moved by hand six times a second, which is every other picture of the clay world. */
 const BEAT = 1 / 6;
 /** How far off the ground they float, in globe radii. */
-const HIGH = 0.05;
+export const HIGH = 0.05;
 
 /** Where a cloud is at a moment, and how much of it has been modelled, from 0 to 1. The same moment always gives the same answer. */
 function cloudPose(index: number, seconds: number) {
@@ -113,6 +113,9 @@ function lumpOf(balls: Lump[]) {
   }
   return { geometry, shade: footprint(reach) };
 }
+
+/** One of the three shapes of fat cloud, about one unit across. */
+export const cloudShape = (shape: number) => lumpOf(SHAPES[shape]!).geometry;
 
 /** The patch of shadow under a cloud. `edge` is 0 in its middle and 1 at the rim. */
 function footprint(reach: Float32Array) {
@@ -344,8 +347,8 @@ export function createClouds(shared: Shared, still: boolean) {
       })));
     },
     /** Call before each picture. `now` is in milliseconds; the camera is at `eye`, looking at `subject`, where
-     * there is nothing to keep clear unless you are close if you are only `wandering`. */
-    update(now: number, eye: THREE.Vector3, subject: THREE.Vector3, dance: THREE.Vector2, wandering: boolean) {
+     * there is nothing to keep clear unless you are close if you are only `wandering`. None stand where it is `stormy`. */
+    update(now: number, eye: THREE.Vector3, subject: THREE.Vector3, dance: THREE.Vector2, wandering: boolean, stormy: (up: THREE.Vector3) => boolean) {
       // Held between beats, even while the globe is being dragged and drawn at full speed.
       const beat = still ? 0 : Math.floor(now / 1000 / BEAT);
       clock = beat * BEAT - began;
@@ -375,7 +378,7 @@ export function createClouds(shared: Shared, still: boolean) {
         // Out of the way of the camera, and of what it is looking at.
         sight.closestPointToPoint(place, true, nearest);
         const clear = THREE.MathUtils.smoothstep(nearest.distanceTo(place), wandering ? shared.clearing.value.x : wide * 0.8, wandering ? shared.clearing.value.y : Math.max(wide * 1.5, shared.clearing.value.y * 0.8));
-        const whole = Math.max(0.0001, wide * size * clear);
+        const whole = stormy(up) ? 0.0001 : Math.max(0.0001, wide * size * clear);
         // Squeezed a hair differently every half second, as clay is each time it is picked up.
         const squeeze = still ? 0 : (((Math.floor(beat / 3) + index) % 3) - 1) * 0.012;
         const push = spring((now - spot.poked) / 1000, still) + dance.x * 0.35 * Math.sin(dance.y + index);

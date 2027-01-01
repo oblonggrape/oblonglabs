@@ -1,17 +1,24 @@
-// The speech bubble of the tiny clay friends: one asks if you have trouble sleeping, and if you do, you settle down together.
+// The speech bubble of the tiny clay friends. Tap one and it asks if you have trouble sleeping, and if you do, you settle
+// down together. They hardly ever speak first.
 import { friends, stepAt, techniques, worded, type Act, type Technique } from '../../data/calm';
 
 /** What the bubble needs of the globe. */
 interface World {
   readonly lids: number;
-  friendAt(index: number, up: { lat: number; lon: number }): { x: number; y: number; asleep: boolean } | null;
+  friendAt(index: number): { x: number; y: number; tall: number; asleep: boolean } | null;
+  friendSpot(index: number): { lat: number; lon: number } | null;
+  meet(index: number | null): void;
   settle(index: number, asleep: boolean): void;
   perform(index: number, act: Act | null): void;
 }
 
-// Now and then one that can't sleep asks, all by itself.
-const ASKS_EVERY = 15_000;
-const ASKS_FOR = 6000;
+// One asks by itself only when somebody has come right up to it and stayed a while, and hardly ever twice.
+const LINGERS = 9000;
+const ASKS_FOR = 5000;
+const ASKS_AGAIN = 180_000;
+const ASKS = 2;
+/** How tall one is on the screen by the time you have come up to it, in pixels. */
+const CLOSE_BY = 46;
 /** How near to come for each thing there is to see, in globe radii. */
 const CLOSE = { belly: 0.175, flock: 0.235, eyelids: 0.3 };
 
@@ -24,6 +31,7 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
   const note = find('talk-note');
   const buttons = find('talk-buttons');
   const ask = find<HTMLButtonElement>('ask');
+  const panel = find('panel');
 
   let who: number | null = null;
   let doing: { technique: Technique; since: number } | null = null;
@@ -31,7 +39,10 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
   let showing: Technique | null = null;
   let closing = 0;
   let asker: number | null = null;
-  let asked = performance.now();
+  // Since when somebody has been close to one of them, when one last asked, and how often that has been.
+  let since = 0;
+  let asked = -Infinity;
+  let times = 0;
 
   const say = (element: HTMLElement, text: string) => { if (element.textContent !== text) element.textContent = text; };
   function offer(text: string, choices: [string, () => void][], small = '') {
@@ -58,7 +69,7 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
     closing = 0;
     box.hidden = true;
     page.classList.remove('hush', 'watch', 'lids');
-    asked = performance.now();
+    world()?.meet(null);
     onVisit(null);
   }
 
@@ -87,18 +98,29 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
     who = index;
     closing = 0;
     box.hidden = false;
-    ask.hidden = true;
-    onVisit(friend);
+    // Whoever has talked to one knows that they can.
+    hush();
+    world()?.meet(index);
+    onVisit(world()?.friendSpot(index) ?? friend);
     const first = techniques.find(({ id }) => id === friend.teaches)!;
-    offer(world()?.friendAt(index, friend)?.asleep ? 'Zzz… mm? Trouble sleeping?' : 'I can’t settle down. Trouble sleeping, too?', [
+    offer(world()?.friendAt(index)?.asleep ? 'Zzz… mm? Trouble sleeping?' : 'I can’t settle down. Trouble sleeping, too?', [
       ['Yes', () => teach(first)],
       ['Just exploring', () => { offer('Okay. I’ll be right here if you need me.', []); closing = performance.now() + 2800; }],
     ]);
   }
 
+  /** Takes the question back, and doesn't ask again. */
+  function hush() {
+    ask.hidden = true;
+    asker = null;
+    times = ASKS;
+  }
+
   find('talk-close').addEventListener('click', close);
   ask.addEventListener('click', () => { if (asker !== null) open(asker); });
   window.addEventListener('keydown', event => { if (event.key === 'Escape' && who !== null) close(); });
+  // Moving on is an answer too.
+  for (const move of ['pointerdown', 'wheel']) find('canvas').addEventListener(move, () => { if (asker !== null) hush(); since = 0; }, { passive: true });
 
   /** Puts a bubble above somebody's head, as far as it fits on the page. */
   function put(bubble: HTMLElement, at: { x: number; y: number }) {
@@ -121,7 +143,6 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
       if (closing && now > closing) close();
       if (!globe) return;
       if (who !== null) {
-        const friend = friends[who]!;
         if (doing) {
           const at = stepAt(doing.technique, (now - doing.since) / 1000);
           if (at) {
@@ -138,7 +159,7 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
               'If sleep or worry stays hard, tell a doctor or someone you trust.');
           }
         }
-        const spot = globe.friendAt(who, friend);
+        const spot = globe.friendAt(who);
         // With your eyes closed there is nothing to point at, so it waits at the bottom.
         const dark = globe.lids > 0.4;
         page.classList.toggle('lids', dark);
@@ -148,25 +169,27 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
         return;
       }
       page.classList.remove('lids');
-      if (!wandering) { ask.hidden = true; asked = now; return; }
-      const since = now - asked;
-      if (since > ASKS_EVERY && asker === null) {
-        // Whoever is awake and nearest the middle of the view.
+      if (!wandering || (asker === null && times >= ASKS)) { ask.hidden = true; asker = null; since = 0; return; }
+      if (asker === null) {
+        // Whoever is awake, close by and nearest the middle of the view, clear of everything else on the page.
         let best = Infinity;
-        friends.forEach((friend, index) => {
-          const spot = globe.friendAt(index, friend);
-          if (!spot || spot.asleep || spot.x < 60 || spot.y < 110 || spot.x > page.clientWidth - 60 || spot.y > page.clientHeight * 0.72) return;
+        let near: number | null = null;
+        const corner = panel.getBoundingClientRect();
+        friends.forEach((_friend, index) => {
+          const spot = globe.friendAt(index);
+          if (!spot || spot.asleep || spot.tall < CLOSE_BY || spot.x < 80 || spot.y < 120 || spot.x > page.clientWidth - 80 || spot.y > page.clientHeight - 90) return;
+          if (spot.x < corner.right + 80 && spot.y > corner.top - 10) return;
           const off = Math.hypot(spot.x - page.clientWidth / 2, spot.y - page.clientHeight / 2);
-          if (off < best) { best = off; asker = index; }
+          if (off < best) { best = off; near = index; }
         });
-        if (asker === null) asked = now - ASKS_EVERY + 2000;
+        since = near === null ? 0 : since || now;
+        if (near === null || now - since < LINGERS || now - asked < ASKS_AGAIN) return;
+        asker = near;
+        asked = now;
+        times++;
       }
-      const spot = asker === null ? null : globe.friendAt(asker, friends[asker]!);
-      if (!spot || since > ASKS_EVERY + ASKS_FOR) {
-        ask.hidden = true;
-        if (asker !== null) { asker = null; asked = now; }
-        return;
-      }
+      const spot = globe.friendAt(asker);
+      if (!spot || now - asked > ASKS_FOR) { ask.hidden = true; asker = null; since = 0; return; }
       ask.hidden = false;
       put(ask, spot);
     },

@@ -12,6 +12,8 @@ import { createCats } from './cats';
 import { createEyelids } from './eyelids';
 import { createFlock } from './flock';
 import { createFriends } from './friends';
+import type { Storm } from './storms';
+import { createStorms } from './thunder';
 import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
 import { createPlanets, type Name, type PlanetView } from './planets';
@@ -107,6 +109,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let wandering = false;
   let volcanoes: ReturnType<typeof createVolcanoes> | null = null;
   let eruptions: Eruption[] = [];
+  let thunder: ReturnType<typeof createStorms> | null = null;
+  let storms: Storm[] = [];
   let friends: ReturnType<typeof createFriends> | null = null;
   // What one of them is acting out with the visitor.
   let acting: { index: number; act: Act } | null = null;
@@ -320,7 +324,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     if (cats?.poke(ray, limit + 0.03, now) != null) { onCat(); return; }
     const friend = friends?.poke(ray, limit + 0.03, now);
     if (friend != null) { onFriend(friend); return; }
-    if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now) || volcanoes?.poke(ray, limit + 0.05, now)) return;
+    if (thunder?.poke(ray, limit, now) || flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now) || volcanoes?.poke(ray, limit + 0.05, now)) return;
     // The nearest thing standing in the way, or the ground itself.
     let up = bottom?.normalize() ?? null;
     let reach = wide;
@@ -462,7 +466,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     volcanoes = createVolcanoes(onGlobe, ground, ups, still);
     volcanoes.setEruptions(eruptions);
     props.add(volcanoes.group);
-    friends = createFriends(onGlobe, ground, still);
+    thunder = createStorms(still);
+    thunder.setStorms(storms);
+    props.add(thunder.group);
+    friends = createFriends(onGlobe, ground, [
+      ...data.trees.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.005 * size })), ...data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.02 * size })),
+      ...bases.map(({ up }) => ({ up, wide: 0.0215 })), ...landmarks.casters.map(({ up }) => ({ up, wide: 0.014 })),
+    ], still);
     flock = createFlock(ground, still);
     eyelids = createEyelids(still);
     props.add(friends.group, flock.group);
@@ -484,7 +494,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
     data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
     // Each drop has its base, its pole and its ball.
-    shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length);
+    shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length + thunder.casters.length);
     props.add(ranges.mesh, woods.mesh, shade.mesh);
     clayDrops = stops.map(stop => {
       const model = stop.image ? null : createClayDrop(stop.object);
@@ -564,7 +574,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (landmarks && herd && flyers && volcanoes && friends && cats && flock) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (landmarks && herd && flyers && volcanoes && friends && cats && flock && thunder) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters, ...thunder.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -642,12 +652,21 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     },
     /** How far the visitor's eyes are closed, from 0 to 1. */
     get lids() { return eyelids?.shut ?? 0; },
-    /** Just above a friend's head on the screen, or null when it is round the back, or not here yet. */
-    friendAt(index: number, up: { lat: number; lon: number }) {
-      return friends && facing(onGlobe(up.lat, up.lon)) ? { ...project(friends.above(index)), asleep: friends.asleep(index) } : null;
+    /** Just above a friend's head on the screen and how tall it is there, or null when it is round the back, or not here yet. */
+    friendAt(index: number) {
+      const root = friends?.spot(index).root.position;
+      if (!friends || !root || !facing(root)) return null;
+      const at = project(friends.above(index));
+      return { ...at, tall: project(root).y - at.y, asleep: friends.asleep(index) };
     },
+    /** Where a friend has wandered to. */
+    friendSpot: (index: number) => friends?.where(index) ?? null,
+    /** Stops one in its tracks for a talk, or null to let them all wander again. */
+    meet(index: number | null) { friends?.meet(index); },
     /** Volcanoes that are active today. */
     setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
+    /** Storms that are raging right now. */
+    setStorms(next: Storm[]) { storms = next; thunder?.setStorms(next); },
     /** The planet, galaxy or volcano being visited or just poked: its name, and the spot on the screen just above it. */
     named() {
       const now = performance.now();
@@ -768,7 +787,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       landmarks?.update(grown());
       landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
       herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
-      clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
+      thunder?.update(now, camera.position, target, grown());
+      clouds?.update(now, camera.position, target, uniforms.dance.value, wandering, up => thunder?.covers(up) ?? false);
       cats?.update(now, delta, camera.position, grown(), uniforms.dance.value);
       friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
       if (friends && flock && eyelids) {

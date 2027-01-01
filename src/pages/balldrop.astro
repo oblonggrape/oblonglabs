@@ -5,7 +5,7 @@ import GlobeSettings from '../components/GlobeSettings.astro';
 import Forecast from '../components/Forecast.astro';
 import { withBase } from '../data/site';
 
-// The same globe also lives at /earthmode/, the everyday address: world times, weather and sleepy friends.
+// The same globe also lives at /earth/, the everyday address: world times, weather and sleepy friends.
 // Countdowns and everything else about New Year's stay on this one.
 const { everyday = false } = Astro.props;
 const name = everyday ? 'Earth Mode' : 'Ball Drop';
@@ -32,7 +32,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
         <div>
           <a href={withBase('/')}>oblong grape</a>
           <h1>{name}</h1>
-          {everyday ? <a class="back" href={withBase('/balldrop/')} data-drop-day hidden>Ball Drop ›</a> : <a class="back" href={withBase('/earthmode/')}>Earth Mode ›</a>}
+          {everyday ? <a class="back" href={withBase('/balldrop/')} data-drop-day hidden>Ball Drop ›</a> : <a class="back" href={withBase('/earth/')}>Earth Mode ›</a>}
         </div>
       </header>
       {everyday && <div class="corner">
@@ -61,7 +61,9 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
         <div class="clay-text" data-clay-banner></div>
         <div class="clay-text ten" data-ten></div>
       </div>
-      <section class="panel" data-panel aria-label="Drop countdown and settings">
+      <section class="panel" data-panel aria-label={everyday ? 'Weather and world times' : 'Drop countdown and settings'}>
+        {everyday && <button type="button" class="tuck" data-tuck aria-label="Fold this away"></button>}
+        {everyday && <Forecast />}
         <p class="eyebrow" data-eyebrow>Next drop</p>
         <h2 data-title></h2>
         <p class="subtitle" data-subtitle></p>
@@ -75,14 +77,17 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
         <div class="actions">
           <button type="button" data-party aria-pressed="false">Party</button>
           <button type="button" data-rewatch hidden>Rewatch</button>
-          {everyday ? <button type="button" data-weather>Weather</button> : <button type="button" data-toggle aria-expanded="true" aria-controls="settings">Settings</button>}
+          {everyday ? <>
+            <button type="button" data-mine hidden>My weather</button>
+            <button type="button" data-world>World</button>
+            <button type="button" data-more aria-expanded="false" aria-controls="later">More</button>
+          </> : <button type="button" data-toggle aria-expanded="true" aria-controls="settings">Settings</button>}
           <button type="button" data-share>Share</button>
           {!everyday && <button type="button" data-mute hidden>Unmute</button>}
           <button type="button" data-recenter hidden>Recenter</button>
         </div>
         {!everyday && <GlobeSettings />}
-        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. Clouds: <a href="https://nowcoast.noaa.gov/">NOAA satellites</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
-        {everyday && <Forecast />}
+        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. {everyday ? 'Clouds and lightning' : 'Clouds'}: <a href="https://nowcoast.noaa.gov/">NOAA</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
       </section>
     </main>
     <script>import '../scripts/balldrop/app';</script>
@@ -205,7 +210,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
   .actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;font-size:12px;}
   .actions button[data-party] {border-color:#fbc02d;background:#fbc02d;color:#17130a;font-weight:700;}
   .actions button[data-toggle]::after {content:' ▸';}
-  .actions button[aria-expanded="true"]::after {content:' ▾';}
+  .actions button[data-toggle][aria-expanded="true"]::after {content:' ▾';}
   .controls {display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid rgb(255 255 255 / .16);font-size:12px;}
   button,select,input {min-height:32px;padding:5px 11px;border:1px solid rgb(255 255 255 / .3);border-radius:4px;background:transparent;color:#fff;font:inherit;cursor:pointer;}
   select,input {background:#0b1120;}
@@ -236,7 +241,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
   main[data-everyday] .panel {width:372px;max-height:calc(100% - 120px);}
   .corner {position:absolute;top:max(20px,env(safe-area-inset-top));right:18px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:200px;}
   .corner button,.to-drop,main.folded .panel :is(.times,.forecast) button,main[data-everyday] .panel .actions button {min-height:40px;padding:8px 14px;border:0;border-radius:14px 16px 13px 17px;background:#f3e6d0;color:#2b2540;font-size:14px;font-weight:600;text-shadow:none;box-shadow:inset 0 2px 1px rgb(255 255 255 / .7),inset 0 -3px 4px rgb(90 60 50 / .22),0 3px 8px rgb(8 12 44 / .3);}
-  main[data-everyday] .panel .actions button[data-weather] {background:#f6b92b;}
+  main[data-everyday] .panel .actions :is([data-mine],[data-mine][hidden] + [data-world]) {background:#f6b92b;}
   /* The open menu lies over anything the tiny friends are saying. */
   .corner:has(.controls:not([hidden])) {z-index:2;}
   .corner .controls {width:200px;margin:0;padding:12px;border:0;border-radius:20px 22px 19px 23px;background:#fbf3e4 var(--slab) center/420px;background-blend-mode:multiply;box-shadow:inset 0 2px 1px rgb(255 255 255 / .9),inset 0 -5px 7px rgb(120 90 70 / .2),0 7px 18px rgb(8 12 44 / .38);}
@@ -255,12 +260,17 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
   main.folded .panel .times button {display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px 6px 7px;text-align:left;font-weight:500;line-height:1.25;}
   .times b {display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .times span {min-width:0;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
-  main.forecasting .panel > :not(.forecast) {display:none;}
+  /* Folded away, the corner is a little tab. */
+  main.tucked .panel {width:auto;max-width:300px;}
+  main.folded .panel button.tab {display:flex;align-items:center;gap:9px;padding:7px 16px 7px 8px;border:0;border-radius:18px 21px 17px 22px;background:#f3e6d0;color:#2b2540;text-align:left;text-shadow:none;line-height:1.25;box-shadow:inset 0 2px 1px rgb(255 255 255 / .7),inset 0 -3px 4px rgb(90 60 50 / .22),0 3px 8px rgb(8 12 44 / .3);}
+  .tab .sky {--size:44px;}
+  .tab b {display:block;font-size:15px;}
+  .tab span span {font-size:13.5px;font-variant-numeric:tabular-nums;}
+  main.folded .panel button.tuck {position:absolute;z-index:1;top:28px;right:28px;width:40px;min-height:40px;padding:0;border:0;border-radius:14px 16px 13px 17px;background:#e6d8c2;box-shadow:inset 0 2px 1px rgb(255 255 255 / .7),inset 0 -3px 4px rgb(90 60 50 / .22);}
+  .tuck::after {content:'';display:block;width:11px;height:11px;margin:-6px auto 0;border:solid #2b2540;border-width:0 3px 3px 0;border-radius:2px;transform:rotate(45deg);}
   main.folded .panel .forecast {position:relative;padding:18px;border-radius:22px 25px 21px 27px;background:#fbf3e4 var(--slab) center/520px;background-blend-mode:multiply;color:#2b2540;text-shadow:none;pointer-events:auto;box-shadow:inset 0 2px 1px rgb(255 255 255 / .9),inset 0 -6px 8px rgb(120 90 70 / .22),0 9px 22px rgb(8 12 44 / .4);}
-  .forecast:focus {outline:none;}
-  .forecast h2 {margin:0;padding-right:36px;font-size:22px;}
-  .forecast .when {margin-top:3px;color:#4d4560;font-size:13px;}
-  main.folded .panel .forecast .shut {position:absolute;top:8px;right:8px;width:40px;padding:0;background:none;box-shadow:none;color:#5c5470;font-size:22px;line-height:1;}
+  .forecast h2 {margin:0;padding-right:48px;font-size:22px;}
+  .forecast .when {margin-top:3px;padding-right:48px;color:#4d4560;font-size:13px;}
   .hero {display:flex;align-items:center;gap:14px;margin-top:12px;}
   .hero .sky {--size:104px;}
   .degrees {font-size:54px;font-weight:600;letter-spacing:-.04em;line-height:1;}
@@ -284,7 +294,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
   .found:empty {display:none;}
   main.folded .panel .found button {width:100%;text-align:left;}
   .hint {margin-top:10px;color:#4d4560;font-size:12px;line-height:1.45;}
-  .hint:empty {display:none;}
+  .hint:empty,.more:empty {display:none;}
   .hint a {color:inherit;}
   @media(max-width:720px) {
     header {left:8px;}
@@ -315,6 +325,13 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
     .times::-webkit-scrollbar {display:none;}
     .times li {flex:none;min-width:132px;scroll-snap-align:start;}
     main.folded .panel .forecast {margin:0 -6px;padding:16px;}
-    .hero .sky {--size:92px;}
+    /* Only what it is like right now. The rest is under More. */
+    .hero {margin-top:8px;}
+    .hero .sky {--size:74px;}
+    .degrees {font-size:46px;}
+    main.lettered .clay-degrees .clay-text {font-size:66px;}
+    .forecast:has([data-later][hidden]) .more {display:none;}
+    .hint {margin-top:6px;}
+    main.folded .panel button.tuck {top:22px;right:18px;}
   }
 </style>

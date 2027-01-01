@@ -99,13 +99,13 @@ export function forecastFor({ lat, lon }: Spot): Promise<Forecast> {
   return forecast;
 }
 
-/** Just the temperature and the look of the sky, at several places in one go. */
-export async function glance(spots: Spot[]): Promise<{ temperature: number; look: Look }[]> {
+/** Just the temperature, the weather code and the look of the sky, at several places in one go. */
+export async function glance(spots: Pick<Spot, 'lat' | 'lon'>[]): Promise<{ temperature: number; code: number; look: Look }[]> {
   type Glance = Pick<Reply, 'current'>;
   const reply = await ask<Glance | Glance[]>(FORECAST, {
     latitude: spots.map(({ lat }) => lat.toFixed(2)).join(), longitude: spots.map(({ lon }) => lon.toFixed(2)).join(), current: 'temperature_2m,weather_code,is_day',
   });
-  return [reply].flat().map(({ current }) => ({ temperature: current.temperature_2m, look: lookOf(current.weather_code, current.is_day === 1) }));
+  return [reply].flat().map(({ current }) => ({ temperature: current.temperature_2m, code: current.weather_code, look: lookOf(current.weather_code, current.is_day === 1) }));
 }
 
 interface Town { id: number; name: string; latitude: number; longitude: number; timezone?: string; admin1?: string; country?: string }

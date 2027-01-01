@@ -1,4 +1,17 @@
 ---
-import BallDrop from './balldrop.astro';
+// Earth Mode's first address. Links that went out with it still work, with the place they were sent for.
+import { withBase } from '../data/site';
+const there = withBase('/earth/');
 ---
-<BallDrop everyday />
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Earth Mode — Oblong Grape</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={Astro.site ? new URL(there, Astro.site).href : there} />
+    <script is:inline define:vars={{ there }}>location.replace(there + location.search + location.hash);</script>
+    <noscript><meta http-equiv="refresh" content={`0;url=${there}`} /></noscript>
+  </head>
+  <body><p><a href={there}>Earth Mode has moved here.</a></p></body>
+</html>

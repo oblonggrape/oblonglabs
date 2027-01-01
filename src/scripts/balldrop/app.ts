@@ -1,12 +1,13 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
-// /earthmode/ is the same globe without any of the countdowns: see earth.ts for what it has instead.
+// /earth/ is the same globe without any of the countdowns: see earth.ts for what it has instead.
 import { watchVolcanoes } from './eruptions';
-import { usesFahrenheit } from './forecast';
+import { glance, usesFahrenheit } from './forecast';
 import { heavens } from './heavens';
 import { createEarth } from './earth';
 import { createSound } from './sound';
 import { createTalk } from './talk';
-import { watchWeather } from './weather';
+import { watchStorms } from './storms';
+import { towers, watchWeather, type Hour } from './weather';
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe } from './globe';
 import { prepareLetters, writeClay } from './letters';
@@ -199,13 +200,20 @@ function catchUp() {
   replay(home);
 }
 
-/** Real clouds and volcanoes. Looked at again every hour, and made up if there is no word. */
+/** Real clouds, storms and volcanoes. Looked at again every hour. Only the clouds are made up if there is no word. */
 function lookOutside() {
+  // Not over the countdowns.
+  const storms = (hours: Hour[]) => everyday ? watchStorms(hours.length ? towers([hours[hours.length - 1]!.cover], 24).map(({ path }) => path[0]!) : [], async places => (await glance(places)).map(({ code }) => code))
+    .then(found => globe?.setStorms(found)) : undefined;
+  let latest = 0;
   const look = () => watchWeather(hours => {
     globe?.setWeather(hours);
+    // They come in twice, and the last hour is the same both times.
+    const { time } = hours[hours.length - 1]!;
+    if (time !== latest) { latest = time; void storms(hours); }
     say(cloudTime, new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(hours[hours.length - 1]!.time));
     cloudCredit.hidden = false;
-  }).catch(() => { if (cloudCredit.hidden) globe?.setWeather(null); });
+  }).catch(() => { if (cloudCredit.hidden) globe?.setWeather(null); if (!latest) void storms([]); });
   const smoke = () => watchVolcanoes().then(list => { globe?.setEruptions(list); find('smoke').hidden = false; }, () => { /* They all sleep. */ });
   void look();
   void smoke();
@@ -338,7 +346,7 @@ function update() {
     const group = together(queue[0]!);
     featured = favoured && group.includes(favoured) ? favoured : group[0]!;
   }
-  // At /earthmode/ there are no poles or balls, and the world is there to wander round.
+  // At /earth/ there are no poles or balls, and the world is there to wander round.
   const exploring = everyday;
   if (exploring) {
     featured = home;

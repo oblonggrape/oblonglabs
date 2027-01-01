@@ -1,4 +1,4 @@
-// Rolls the clay weather for /earthmode/: a sun, a moon, clouds and what falls out of them, all on one sheet.
+// Rolls the clay weather for /earth/: a sun, a moon, clouds and what falls out of them, all on one sheet.
 // Usage: node scripts/balldrop-sky.mjs
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';

@@ -131,11 +131,16 @@ export type Animal = keyof typeof animals;
 /** Fills in the animals of a place. */
 export const worded = (text: string, animal: Animal) => text.replaceAll('{one}', animals[animal][0]).replaceAll('{many}', animals[animal][1]);
 
+/** How somebody holds an arm. */
+export type Arm = 'hang' | 'hip' | 'wave';
 export interface Friend {
   lat: number;
   lon: number;
-  shape: 'cube' | 'pyramid' | 'ball' | 'bean';
+  /** Plain forms, as in the Clay Wanderers drawings. Their shapes are in src/scripts/balldrop/forms.ts. */
+  form: 'square' | 'rectangle' | 'trapezoid' | 'triangle' | 'hexagon' | 'diamond' | 'sphere' | 'pebble' | 'oval';
   color: number;
+  /** The one on the left as you look at them, and the one on the right. */
+  arms: readonly [Arm, Arm];
   blanket: number;
   asleep?: boolean;
   teaches: string;
@@ -143,26 +148,19 @@ export interface Friend {
   near: Animal;
 }
 
-const [BLUE, GREEN, YELLOW, RED, PURPLE, ORANGE, PINK, TEAL] = [0x3a8bea, 0x58a947, 0xf6b92b, 0xdd5346, 0x9a59c4, 0xee8234, 0xec8fa8, 0x3fb0a5];
-/** Where they live. Out in the open, clear of woods, mountains and drops. */
+// The colours of the drawings.
+const [OCHRE, MOSS, SLATE, TERRACOTTA, MAUVE, RUST, SAND, SAGE, FOREST, INDIGO] = [0xf0a133, 0xa9a465, 0x8b9eac, 0xd28b69, 0xb68f91, 0xc57456, 0xe4b577, 0xbdba8a, 0x838a58, 0x8581a3];
+/** Where they wander about, or sleep. Out in the open, clear of woods, mountains and drops. Only a few for now. */
 export const friends: Friend[] = [
-  { lat: 42.2, lon: -97.5, shape: 'cube', color: BLUE, blanket: YELLOW, teaches: 'belly', near: 'deer' },
-  { lat: 32.6, lon: -99.6, shape: 'ball', color: PURPLE, blanket: GREEN, asleep: true, teaches: 'eyelids', near: 'deer' },
-  { lat: 48, lon: -75.5, shape: 'bean', color: PINK, blanket: BLUE, teaches: '4-7-8', near: 'moose' },
-  { lat: 51.5, lon: -101.5, shape: 'pyramid', color: ORANGE, blanket: BLUE, teaches: 'count', near: 'moose' },
-  { lat: 71.5, lon: -40, shape: 'bean', color: RED, blanket: TEAL, asleep: true, teaches: 'squeeze', near: 'reindeer' },
-  { lat: -9.5, lon: -40.5, shape: 'cube', color: YELLOW, blanket: PURPLE, asleep: true, teaches: 'eyelids', near: 'capybara' },
-  { lat: -35.5, lon: -64.5, shape: 'pyramid', color: PINK, blanket: GREEN, teaches: 'senses', near: 'llama' },
-  { lat: 40, lon: -4.5, shape: 'bean', color: TEAL, blanket: RED, teaches: 'count', near: 'sheep' },
-  { lat: 22.5, lon: 5, shape: 'ball', color: BLUE, blanket: RED, teaches: 'count', near: 'camel' },
-  { lat: 16, lon: 24, shape: 'pyramid', color: GREEN, blanket: PURPLE, asleep: true, teaches: 'clouds', near: 'camel' },
-  { lat: -23, lon: 22.5, shape: 'cube', color: RED, blanket: BLUE, teaches: 'squeeze', near: 'antelope' },
-  { lat: 54, lon: 25, shape: 'ball', color: YELLOW, blanket: BLUE, teaches: '4-7-8', near: 'deer' },
-  { lat: 23.5, lon: 46, shape: 'bean', color: PURPLE, blanket: ORANGE, teaches: 'senses', near: 'camel' },
-  { lat: 49, lon: 67, shape: 'cube', color: GREEN, blanket: ORANGE, asleep: true, teaches: 'eyelids', near: 'sheep' },
-  { lat: 19.5, lon: 76, shape: 'pyramid', color: BLUE, blanket: PINK, teaches: 'belly', near: 'deer' },
-  { lat: 45.5, lon: 106, shape: 'ball', color: ORANGE, blanket: PURPLE, teaches: '4-7-8', near: 'sheep' },
-  { lat: 34.5, lon: 113.5, shape: 'bean', color: PINK, blanket: YELLOW, asleep: true, teaches: 'eyelids', near: 'deer' },
-  { lat: -24.5, lon: 133.5, shape: 'ball', color: TEAL, blanket: YELLOW, teaches: 'belly', near: 'kangaroo' },
-  { lat: -80, lon: 60, shape: 'cube', color: PURPLE, blanket: RED, teaches: 'count', near: 'penguin' },
+  { lat: 42.2, lon: -97.5, form: 'square', color: OCHRE, arms: ['hang', 'hang'], blanket: SLATE, teaches: 'belly', near: 'deer' },
+  { lat: 48, lon: -75.5, form: 'sphere', color: SLATE, arms: ['hang', 'wave'], blanket: OCHRE, teaches: '4-7-8', near: 'moose' },
+  { lat: -9.5, lon: -40.5, form: 'square', color: MAUVE, arms: ['hang', 'hang'], blanket: FOREST, asleep: true, teaches: 'eyelids', near: 'capybara' },
+  { lat: -35.5, lon: -64.5, form: 'rectangle', color: RUST, arms: ['hang', 'hip'], blanket: SAGE, teaches: 'senses', near: 'llama' },
+  { lat: 40, lon: -4.5, form: 'rectangle', color: INDIGO, arms: ['hang', 'hang'], blanket: RUST, teaches: 'count', near: 'sheep' },
+  { lat: 22.5, lon: 5, form: 'hexagon', color: FOREST, arms: ['hip', 'hang'], blanket: TERRACOTTA, teaches: 'count', near: 'camel' },
+  { lat: -23, lon: 22.5, form: 'triangle', color: MOSS, arms: ['hip', 'hang'], blanket: INDIGO, teaches: 'squeeze', near: 'antelope' },
+  { lat: 54, lon: 25, form: 'pebble', color: TERRACOTTA, arms: ['hang', 'wave'], blanket: SLATE, teaches: '4-7-8', near: 'deer' },
+  { lat: 49, lon: 67, form: 'oval', color: SAND, arms: ['hang', 'hang'], blanket: INDIGO, asleep: true, teaches: 'clouds', near: 'sheep' },
+  { lat: 19.5, lon: 76, form: 'trapezoid', color: OCHRE, arms: ['hang', 'wave'], blanket: MAUVE, teaches: 'belly', near: 'deer' },
+  { lat: -24.5, lon: 133.5, form: 'diamond', color: SAGE, arms: ['hip', 'hang'], blanket: OCHRE, teaches: 'belly', near: 'kangaroo' },
 ];

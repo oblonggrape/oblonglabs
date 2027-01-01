@@ -1,15 +1,19 @@
 ---
-// The clay weather card at /earthmode/. src/scripts/balldrop/earth.ts fills it in.
+// The corner of /earth/: a clay card with the weather where the visitor is, which folds down to a little tab.
+// src/scripts/balldrop/earth.ts fills it in.
 ---
+<button type="button" class="tab" data-tab aria-label="Open the weather" hidden>
+  <i class="sky" data-tab-sky aria-hidden="true"></i>
+  <span><b data-tab-place></b><span data-tab-words></span></span>
+</button>
 <div class="forecast" data-forecast role="group" aria-label="Weather" hidden>
-  <button type="button" class="shut" data-forecast-close aria-label="Close the weather">×</button>
   <h2 data-forecast-place></h2>
   <p class="when" data-forecast-when></p>
-  <div data-forecast-now hidden>
+  <div data-forecast-now>
     <div class="hero">
       <i class="sky" data-forecast-sky aria-hidden="true"></i>
       <div>
-        <div class="degrees">
+        <div class="degrees" data-warmth hidden>
           <span class="plain-degrees" data-degrees></span>
           <div class="clay-degrees" aria-hidden="true"><i class="minus" data-minus hidden></i><div class="clay-text" data-clay-degrees></div><i></i></div>
         </div>
@@ -17,12 +21,14 @@
       </div>
     </div>
     <p class="more" data-forecast-more></p>
-    <ul class="hours" data-hours aria-label="The next hours"></ul>
   </div>
-  <form class="search" data-search role="search">
-    <input type="search" data-town maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Any town" aria-label="Find a town" />
-    <button type="button" data-near>Near me</button>
-  </form>
-  <ul class="found" data-found></ul>
+  <div id="later" data-later hidden>
+    <ul class="hours" data-hours aria-label="The next hours"></ul>
+    <form class="search" data-search role="search">
+      <input type="search" data-town maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Any town" aria-label="Find a town" />
+      <button type="button" data-near>Near me</button>
+    </form>
+    <ul class="found" data-found></ul>
+  </div>
   <p class="hint" data-hint aria-live="polite"></p>
 </div>
