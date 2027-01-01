@@ -1,7 +1,7 @@
 // The music: one long loop cut into short pieces, so that it starts quickly and never fills a phone's memory.
 
 /** How public/balldrop/music/ is cut up: every piece has `spare` extra seconds of its neighbours at both ends. */
-const PIECES = 3;
+export const PIECES: number = 0;
 const LENGTH = 15;
 const SPARE = 0.25;
 const FADE = 0.03;

@@ -1,4 +1,5 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
+import { PIECES } from './music';
 import { createSound } from './sound';
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
@@ -91,13 +92,14 @@ function endParty() {
   partyButton.textContent = 'Party';
 }
 
-const sound = 'AudioContext' in window ? createSound(page.dataset.base!, showSound) : null;
+// No music, no button.
+const sound = PIECES && 'AudioContext' in window ? createSound(page.dataset.base!, showSound) : null;
 function showSound() {
   say(mute, sound?.on ? 'Mute' : 'Unmute');
 }
 let globe: ReturnType<typeof createGlobe> | null = null;
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onPop: loud => sound?.pop(loud) });
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; } });
   globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
 } catch {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';

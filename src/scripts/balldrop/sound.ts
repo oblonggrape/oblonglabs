@@ -1,12 +1,11 @@
-// Everything you can hear: the music and the firework noises, behind one mute button.
+// Everything you can hear, behind one mute button.
 import { createMusic } from './music';
-import { createPops } from './pops';
 
 export function createSound(base: string, onChange: () => void) {
   const context = new AudioContext();
   const master = new GainNode(context, { gain: 0 });
   master.connect(context.destination);
-  let parts: { music: ReturnType<typeof createMusic>; pops: ReturnType<typeof createPops> } | null = null;
+  let music: ReturnType<typeof createMusic> | null = null;
   let muted = false;
   let sleep = 0;
 
@@ -18,7 +17,7 @@ export function createSound(base: string, onChange: () => void) {
   }
   context.addEventListener('statechange', () => {
     if (context.state === 'running') {
-      parts ??= { music: createMusic(context, master, base), pops: createPops(context, master) };
+      music ??= createMusic(context, master, base);
       master.gain.setTargetAtTime(muted ? 0 : 1, context.currentTime, 0.4);
     }
     onChange();
@@ -40,7 +39,6 @@ export function createSound(base: string, onChange: () => void) {
       onChange();
     },
     /** `near`, from 0 to 1, is how close you are to the Adirondacks. */
-    update(near: number) { if (!muted && context.state === 'running') parts?.music.update(near); },
-    pop(loud: number) { if (!muted) parts?.pops.pop(loud); },
+    update(near: number) { if (!muted && context.state === 'running') music?.update(near); },
   };
 }
