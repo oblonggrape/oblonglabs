@@ -8,7 +8,7 @@ import { createSound } from './sound';
 import { createTalk } from './talk';
 import { watchWeather } from './weather';
 import { stops, type Stop } from '../../data/balldrop';
-import { createGlobe, type Look } from './globe';
+import { createGlobe } from './globe';
 import { prepareLetters, writeClay } from './letters';
 import { localParts, momentOn, nextMoment, subsolarPoint, type Moment } from './time';
 
@@ -60,8 +60,6 @@ const clockInput = find<HTMLInputElement>('clock');
 const where = find<HTMLSelectElement>('where');
 const preview = find<HTMLButtonElement>('preview');
 const recenter = find<HTMLButtonElement>('recenter');
-const real = find<HTMLButtonElement>('real');
-const clay = find<HTMLButtonElement>('clay');
 const days = find<HTMLSelectElement>('days');
 const dayInput = find<HTMLInputElement>('day');
 const toggle = find<HTMLButtonElement>('toggle');
@@ -183,7 +181,6 @@ try {
     petting = true;
     globe?.recenter();
   } });
-  globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
 } catch {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
 }
@@ -202,11 +199,8 @@ function catchUp() {
   replay(home);
 }
 
-let watching = false;
-/** Real clouds, for the clay world only. Looked at again every hour, and made up if there is no word. */
+/** Real clouds and volcanoes. Looked at again every hour, and made up if there is no word. */
 function lookOutside() {
-  if (watching) return;
-  watching = true;
   const look = () => watchWeather(hours => {
     globe?.setWeather(hours);
     say(cloudTime, new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(hours[hours.length - 1]!.time));
@@ -218,19 +212,15 @@ function lookOutside() {
   setInterval(() => { if (!document.hidden) { void look(); void smoke(); } }, 3_600_000);
 }
 
-function setLook(look: Look, remember = true) {
-  if (look === 'clay') lookOutside();
-  real.setAttribute('aria-pressed', String(look === 'real'));
-  clay.setAttribute('aria-pressed', String(look === 'clay'));
-  page.classList.toggle('clay', look === 'clay');
-  if (remember) {
-    try { localStorage.setItem('balldrop-look', look); } catch { /* Remembering the choice is optional. */ }
+/** Brings the globe in, and has another go if the connection drops on the way. The canvas stays hidden until it is all there. */
+async function bringIn(goes = 3) {
+  try { await globe!.load(); } catch {
+    if (goes > 1) { setTimeout(() => void bringIn(goes - 1), 3000); return; }
+    find('problem').textContent = 'The globe did not load. Reload the page to try again.';
+    return;
   }
-  // The canvas stays hidden until the first look is ready, so one globe never flashes into the other.
-  globe?.setLook(look).then(() => { canvas.classList.add('ready'); catchUp(); }, () => {
-    find('problem').textContent = 'The clay globe did not load. Reload the page to try again.';
-    setLook('real', false);
-  });
+  canvas.classList.add('ready');
+  catchUp();
 }
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -302,7 +292,7 @@ function partyOn() {
   say(title, 'Everywhere at once');
   say(subtitle, `${stops.length} drops, all together`);
   say(countdown, span(left));
-  say(local, landed ? (page.classList.contains('clay') ? 'Tap anything to squish it.' : 'It is 2027 everywhere.') : 'Every ball on the globe is coming down.');
+  say(local, landed ? 'Tap anything to squish it.' : 'Every ball on the globe is coming down.');
   say(upcoming, '');
   // The words make way for the dancing after a while.
   const news = landed && left > -9000 ? `Happy New Year, ${who || 'everyone'}!` : '';
@@ -471,7 +461,7 @@ function update() {
   if (showing) {
     // A big opening, then waves that build and ease off, and everything at once to finish.
     const wave = on < 8000 || (on > show - 14_000 && on < show - 3000) ? 1 : 0.5 - 0.5 * Math.cos(on / 1000 * Math.PI * 2 / 11);
-    if (performance.now() - lastFirework > (page.classList.contains('clay') ? 520 - 370 * wave : 620 - 250 * wave)) {
+    if (performance.now() - lastFirework > 520 - 370 * wave) {
       lastFirework = performance.now();
       globe.firework();
       globe.light(featured.lat, featured.lon, 0.07 + 0.13 * back);
@@ -675,12 +665,6 @@ partyButton.addEventListener('click', () => {
   }
   update();
 });
-real.addEventListener('click', () => setLook('real'));
-clay.addEventListener('click', () => setLook('clay'));
-// Clay unless the link (`?look=real`) or an earlier choice says otherwise.
-let remembered: string | null = null;
-try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage may be blocked. */ }
-setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 'real' ? 'real' : 'clay', false);
 function replay(stop: Stop | null) {
   if (talk.talking) talk.close();
   petting = false;
@@ -712,6 +696,7 @@ if (sentPlace) choose(sentPlace);
 const sentTown = Number(link.get('town'));
 if (earth && Number.isSafeInteger(sentTown) && sentTown > 0) earth.goToTown(sentTown).catch(() => { /* Then it opens on the whole Earth. */ });
 
+if (globe) { lookOutside(); void bringIn(); }
 update();
 requestAnimationFrame(frame);
 // Keeps the countdown right when the tab is in the background and animation pauses.

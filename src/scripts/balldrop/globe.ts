@@ -1,4 +1,4 @@
-// The 3D globe: NASA day and night imagery lit by the real sun, stop pins, the drop and its fireworks.
+// The 3D globe, all in clay: the Earth and its sky, whoever lives there, stop pins, the drop and its fireworks.
 import * as THREE from 'three';
 import { handmade, handmadeFragment } from './clay-handmade';
 import { createClayDrop } from './clay-drops';
@@ -35,42 +35,6 @@ export const onGlobe = (lat: number, lon: number, radius = 1) => new THREE.Vecto
   Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.sin(lat * RAD), -Math.cos(lat * RAD) * Math.sin(lon * RAD),
 ).multiplyScalar(radius);
 
-const vertexShader = `
-  varying vec2 vUv; varying vec3 vWorld;
-  void main() {
-    vUv = uv;
-    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-    gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-  }`;
-
-const earthShader = `
-  uniform sampler2D dayMap; uniform sampler2D nightMap; uniform vec3 sun;
-  varying vec2 vUv; varying vec3 vWorld;
-  void main() {
-    vec3 normal = normalize(vWorld);
-    float height = dot(normal, sun);
-    vec3 day = texture2D(dayMap, vUv).rgb * (0.3 + 0.9 * smoothstep(-0.1, 0.8, height));
-    vec3 night = texture2D(nightMap, vUv).rgb * 1.25;
-    vec3 color = mix(night, day, smoothstep(-0.12, 0.14, height));
-    float rim = pow(1.0 - max(dot(normal, normalize(cameraPosition - vWorld)), 0.0), 3.0);
-    color += vec3(0.08, 0.28, 0.75) * rim * (0.12 + 0.88 * smoothstep(-0.2, 0.35, height));
-    gl_FragColor = vec4(color, 1.0);
-    #include <colorspace_fragment>
-  }`;
-
-// Glow by how closely each view ray passes the planet, so it holds up at every zoom.
-const airShader = `
-  uniform vec3 sun;
-  varying vec3 vWorld;
-  void main() {
-    vec3 ray = normalize(vWorld - cameraPosition);
-    vec3 closest = cameraPosition - ray * dot(cameraPosition, ray);
-    float fade = clamp(1.0 - (length(closest) - 1.0) / 0.05, 0.0, 1.0);
-    float lit = 0.2 + 0.8 * smoothstep(-0.3, 0.4, dot(normalize(closest), sun));
-    gl_FragColor = vec4(0.25, 0.55, 1.0, fade * fade * lit * 0.8);
-    #include <colorspace_fragment>
-  }`;
-
 export interface GlobeOptions {
   canvas: HTMLCanvasElement;
   base: string;
@@ -88,8 +52,6 @@ export interface GlobeOptions {
 /** How one stop's drop stands: how far down its ball is, from 0 to 1, whether it is already 2027 there, and whether it is out at all. */
 export interface DropState { progress: number; arrived: boolean; out: boolean }
 
-export type Look = 'real' | 'clay';
-
 export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFriend, onCat }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -98,9 +60,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Imagery: a small pair first so there is something to see, then the sharp pair.
+  // Where the sun is straight overhead.
+  const sun = new THREE.Vector3(1, 0, 0);
   const uniforms = {
-    dayMap: { value: new THREE.Texture() }, nightMap: { value: new THREE.Texture() }, sun: { value: new THREE.Vector3(1, 0, 0) },
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
     handMarks: { value: new THREE.Texture() }, sheet: smoothSheet,
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
@@ -118,49 +80,17 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   };
   const pokes = createPokes(uniforms, still);
   const loader = new THREE.TextureLoader();
-  const load = async (width: number) => {
-    const [day, night] = await Promise.all(['day', 'night'].map(name => loader.loadAsync(`${base}${name}-${width}.jpg`)));
-    for (const [slot, texture] of [[uniforms.dayMap, day!], [uniforms.nightMap, night!]] as const) {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      slot.value.dispose();
-      slot.value = texture;
-    }
-  };
-  // Phones get the middle size: the largest pair needs several hundred MB of graphics memory.
-  const sharp = renderer.capabilities.maxTextureSize >= 8192 && !window.matchMedia('(pointer: coarse)').matches ? 8192 : 4096;
-  const ready = load(2048);
-  // The sharp pair is only worth downloading once someone looks at the real globe.
-  let sharpened = false;
-  const sharpen = () => {
-    if (sharpened) return;
-    sharpened = true;
-    void ready.then(() => load(sharp));
-  };
-
-  const realEarth = new THREE.Mesh(new THREE.SphereGeometry(1, 192, 96), new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: earthShader }));
-  const air = new THREE.Mesh(new THREE.SphereGeometry(1.05, 96, 48), new THREE.ShaderMaterial({
-    uniforms, vertexShader, fragmentShader: airShader, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  scene.add(realEarth, air);
   let clayEarth: THREE.Mesh | null = null;
-  let clayLoading: Promise<void> | null = null;
-  let wanted: Look = 'real';
-  let look: Look = 'real';
+  // Nothing is drawn until all of it is here.
+  let built = false;
   // How far from the centre the clay ground is under each stop.
   let feet: ClayProps['feet'] = {};
-  const standing = (stop: Stop) => (look === 'clay' ? feet[stop.id] ?? 1 + CLAY_GROUND : 1);
+  const standing = (stop: Stop) => feet[stop.id] ?? 1 + CLAY_GROUND;
   let bright = false;
   // How much of what is behind the globe is space, from 0 to 1, rather than a daytime sky.
   let dark = 1;
 
-  const sky = new Float32Array(1800 * 3);
-  for (let i = 0; i < sky.length; i += 3) new THREE.Vector3().randomDirection().multiplyScalar(60).toArray(sky, i);
-  const skyGeometry = new THREE.BufferGeometry();
-  skyGeometry.setAttribute('position', new THREE.BufferAttribute(sky, 3));
-  const stars = new THREE.PointsMaterial({ color: 0x9fb4d8, size: 1.4, sizeAttenuation: false });
-  const starField = new THREE.Points(skyGeometry, stars);
-  scene.add(camera, starField);
+  scene.add(camera);
   let space: ReturnType<typeof createSpace> | null = null;
   let props: THREE.Group | null = null;
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
@@ -190,15 +120,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let party = false;
   let clayDrops: (THREE.Group | null)[] = [];
 
-  const pinGeometry = new THREE.SphereGeometry(1, 16, 12);
-  const clayPinGeometry = lumpy(1.25, 0.16);
+  const pinGeometry = lumpy(1.25, 0.16);
   // Every stop has a mast with its ball on it; the featured one stands twice as tall.
-  const pinLooks = stops.map(stop => ({
-    real: new THREE.MeshBasicMaterial({ color: stop.color }),
-    clay: new THREE.MeshStandardMaterial({ color: stop.color, roughness: 0.95 }),
-  }));
-  const pins = stops.map((_stop, index) => {
-    const pin = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(pinGeometry, pinLooks[index]!.real);
+  const pins = stops.map(stop => {
+    const pin = new THREE.Mesh(pinGeometry, new THREE.MeshStandardMaterial({ color: stop.color, roughness: 0.95 }));
     scene.add(pin);
     return pin;
   });
@@ -207,11 +132,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let states: DropState[] = stops.map(() => ({ progress: 0, arrived: false, out: true }));
   // How far each one is out of the ground, from 0 to 1.
   const risen: number[] = stops.map(() => -1);
-  const steelMast = new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8).translate(0, POLE / 2, 0);
-  const clayMast = mast();
-  const steel = new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 });
   const rolledClay = clayey(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 13);
-  const masts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(steelMast, steel, stops.length);
+  const masts = new THREE.InstancedMesh(mast(), rolledClay, stops.length);
   masts.frustumCulled = false;
   scene.add(masts);
   // Cut from your sheet of New Year art once it has loaded.
@@ -219,16 +141,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let ballArt: (THREE.Sprite | null)[] = [];
   let signs: THREE.Sprite[] = [];
 
-  const lamp = new THREE.DirectionalLight(0xffffff, 1.5);
-  const glow = new THREE.AmbientLight(0xffffff, 0.6);
+  const lamp = new THREE.DirectionalLight(0xffffff, 2.75);
+  const glow = new THREE.AmbientLight(0xffffff, 1.15);
   scene.add(lamp, glow);
 
   // The ball for the featured stop.
   const rig = new THREE.Group();
-  const ballMaterial = new THREE.MeshStandardMaterial({ flatShading: true, metalness: 0.45, roughness: 0.25 });
-  const ball = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(new THREE.IcosahedronGeometry(0.012, 1), ballMaterial);
-  const facets = ball.geometry;
-  const rolled = lumpy(0.013);
+  const ballMaterial = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const ball = new THREE.Mesh(lumpy(0.013), ballMaterial);
   const picture = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true }));
   picture.scale.set(0.036, 0.036, 1);
   rig.add(ball, picture);
@@ -236,10 +156,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   scene.add(rig);
   let rigStop: Stop | null = null;
 
-  interface Burst { points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; velocity: THREE.Vector3[]; down: THREE.Vector3; age: number }
-  const bursts: Burst[] = [];
-  const palette = [0xfbc02d, 0xc62828, 0x1976d2, 0x388e3c, 0x7b1fa2, 0xffffff];
-  // Clay fireworks are your pictures of them, popping open and sinking away.
+  // The fireworks are pictures of clay ones, popping open and sinking away.
   interface Flash { sprite: THREE.Sprite; age: number; life: number; size: number; drift: THREE.Vector3 }
   const flashes: Flash[] = [];
   /** Pops one open beside a mast, or `loose` in the air over a place with no mast. */
@@ -274,24 +191,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   function firework(at?: Stop) {
     const stop = at ?? rigStop;
     if (!stop || still) return;
-    if (look === 'real' && stop !== rigStop && !party) return;
-    if (look === 'clay') { if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : grown() > 1 ? 2 : 1.4)); return; }
-    const size = sizeOf(stop);
-    const normal = onGlobe(stop.lat, stop.lon);
-    const origin = normal.clone().multiplyScalar(standing(stop) + POLE * (1 + Math.random() * 0.8) * size)
-      .add(new THREE.Vector3().randomDirection().multiplyScalar(0.05 * size));
-    const count = 160;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) origin.toArray(positions, i * 3);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const points = new THREE.Points(geometry, new THREE.PointsMaterial({
-      color: palette[Math.floor(Math.random() * palette.length)], size: 3, sizeAttenuation: false,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    const speed = 0.045 * size;
-    bursts.push({ points, velocity: Array.from({ length: count }, () => new THREE.Vector3().randomDirection().multiplyScalar(speed * (0.6 + Math.random() * 0.4))), down: normal.negate(), age: 0 });
-    scene.add(points);
+    if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : grown() > 1 ? 2 : 1.4));
   }
 
   // Camera: the point it looks at, and how far off the surface it sits.
@@ -319,7 +219,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
 
   const pointers = new Map<number, { x: number; y: number }>();
   let travelled = 0;
-  // `render` holds it to what the look allows.
+  // `render` holds it to what there is to see.
   const clampZoom = (value: number) => Math.min(60, Math.max(0.4, value));
   /** Closer or further away. Backing right off from a planet brings you home. */
   function pull(by: number) {
@@ -395,13 +295,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
         if (gap < nearest) { nearest = gap; best = stop; }
       }
     });
-    if (look === 'clay') {
-      const at = best as Stop | null;
-      poke(event.clientX - box.left, event.clientY - box.top, at && ups[stops.indexOf(at)]!);
-      // Poking the one you are already watching is only a poke.
-      if (at === rigStop) return;
-    }
-    if (best && !party) onPick(best);
+    const at = best as Stop | null;
+    poke(event.clientX - box.left, event.clientY - box.top, at && ups[stops.indexOf(at)]!);
+    // Poking the one you are already watching is only a poke.
+    if (at && at !== rigStop && !party) onPick(at);
   }
 
   const caster = new THREE.Raycaster();
@@ -495,143 +392,115 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     return trip.to ? share : 1 - share;
   }
 
-  function loadClay() {
+  async function load() {
     const tileNames = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest', 'sand', 'glacial'] as const;
-    clayLoading ??= Promise.all([
+    const [[shape, laid, ...pictures], data, sheet, party, marks, smooth] = await Promise.all([
       Promise.all(['clay-shape.webp', 'clay-mix.webp', ...tileNames.map(name => `clay-${name}.jpg`)].map(name => loader.loadAsync(`${base}${name}`))),
-      fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error('clay'); return reply.json() as Promise<ClayProps>; }),
+      fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error(`${reply.status}`); return reply.json() as Promise<ClayProps>; }),
       loader.loadAsync(`${base}clay-trees.webp`),
       loader.loadAsync(`${base}party.webp`),
       handmade ? loader.loadAsync(`${base}clay-hand-marks.webp`) : Promise.resolve(null),
       loader.loadAsync(`${base}clay-smooth.webp`),
-    ]).then(([[shape, laid, ...pictures], data, sheet, party, marks, smooth]) => {
-      smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
-      smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      smoothSheet.value = smooth;
-      if (marks) {
-        marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
-        marks.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        uniforms.handMarks.value = marks;
-      }
-      sheet.colorSpace = THREE.SRGBColorSpace;
-      // Blended with their see-through surroundings, the trees keep no white or black rim.
-      sheet.premultiplyAlpha = true;
-      sheet.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      for (const texture of [shape!, laid!, ...pictures]) {
-        // The maps wrap east to west; the clay tiles repeat both ways.
-        texture.wrapS = THREE.RepeatWrapping;
-        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      }
-      for (const picture of pictures) {
-        picture.wrapT = THREE.RepeatWrapping;
-        picture.colorSpace = THREE.SRGBColorSpace;
-      }
-      party.colorSpace = THREE.SRGBColorSpace;
-      party.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      cut = cutter(party);
-      const add = (cell: number) => { const sprite = new THREE.Sprite(cut!(cell)); sprite.visible = false; scene.add(sprite); return sprite; };
-      ballArt = stops.map((stop, index) => { const cell = ballOf(stop, index); return cell === null ? null : add(cell); });
-      signs = stops.map(() => add(SIGN));
-      const tiles = Object.fromEntries(tileNames.map((name, i) => [name, pictures[i]!])) as unknown as ClayTiles;
-      uniforms.shapeMap.value = shape!;
-      uniforms.mixMap.value = laid!;
-      for (const name of tileNames) uniforms[`${name}Clay`].value = tiles[name];
-      // The pins, pole and ball are rolled from the pale clay, tinted.
-      for (const { clay } of pinLooks) clay.map = tiles.snow;
-      feet = data.feet;
+    ]);
+    smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
+    smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    smoothSheet.value = smooth;
+    if (marks) {
+      marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
+      marks.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      uniforms.handMarks.value = marks;
+    }
+    sheet.colorSpace = THREE.SRGBColorSpace;
+    // Blended with their see-through surroundings, the trees keep no white or black rim.
+    sheet.premultiplyAlpha = true;
+    sheet.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    for (const texture of [shape!, laid!, ...pictures]) {
+      // The maps wrap east to west; the clay tiles repeat both ways.
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    for (const picture of pictures) {
+      picture.wrapT = THREE.RepeatWrapping;
+      picture.colorSpace = THREE.SRGBColorSpace;
+    }
+    party.colorSpace = THREE.SRGBColorSpace;
+    party.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    cut = cutter(party);
+    const add = (cell: number) => { const sprite = new THREE.Sprite(cut!(cell)); sprite.visible = false; scene.add(sprite); return sprite; };
+    ballArt = stops.map((stop, index) => { const cell = ballOf(stop, index); return cell === null ? null : add(cell); });
+    signs = stops.map(() => add(SIGN));
+    const tiles = Object.fromEntries(tileNames.map((name, i) => [name, pictures[i]!])) as unknown as ClayTiles;
+    uniforms.shapeMap.value = shape!;
+    uniforms.mixMap.value = laid!;
+    for (const name of tileNames) uniforms[`${name}Clay`].value = tiles[name];
+    // The pins, pole and ball are rolled from the pale clay, tinted.
+    for (const { material } of pins) material.map = tiles.snow;
+    ballMaterial.map = tiles.snow;
+    feet = data.feet;
 
-      // Phones get fewer corners.
-      const geometry = window.matchMedia('(pointer: coarse)').matches ? groundMesh(280, 600) : groundMesh(450, 1000);
-      clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
-      clayEarth.frustumCulled = false;
-      props = createProps(data, tiles, sheet, uniforms, onGlobe);
-      landmarks = createClayLandmarks(onGlobe);
-      props.add(landmarks.group);
-      // They keep off the round base of every drop, 0.0215 across at full size.
-      const bases = stops.map((stop, index) => ({ up: ups[index]!, round: () => 0.0215 * sizeOf(stop) }));
-      herd = createHerd(onGlobe, data.pasture, bases, still);
-      props.add(herd.group);
-      clouds = createClouds(uniforms, still);
-      props.add(clouds.group);
-      if (weather) clouds.setWeather(weather); else if (weather === null) clouds.makeUp();
-      // How high the clay stands at a place, read off the map of it.
-      const reading = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
-      const map = shape!.image as HTMLImageElement;
-      const ground = (lat: number, lon: number) => {
-        reading.drawImage(map, (lon + 180) / 360 * map.width - 2, (90 - lat) / 180 * map.height - 2, 4, 4, 0, 0, 1, 1);
-        return reading.getImageData(0, 0, 1, 1).data[0]! / 255 * 0.032 - 0.006;
-      };
-      volcanoes = createVolcanoes(onGlobe, ground, ups, still);
-      volcanoes.setEruptions(eruptions);
-      props.add(volcanoes.group);
-      friends = createFriends(onGlobe, ground, still);
-      flock = createFlock(ground, still);
-      eyelids = createEyelids(still);
-      props.add(friends.group, flock.group);
-      cats = createCats(onGlobe, ground, [
-        ...bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })),
-        // They keep off whoever is hopping by, too.
-        ...friendList.map(({ lat, lon }, index) => ({ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) })),
-      ], still);
-      props.add(cats.group);
-      flyers = createSky(1 + CLAY_GROUND, still);
-      planets = createPlanets(still);
-      pile = createPile();
-      props.add(pile.group);
-      swimmers = createSea(still);
-      props.add(flyers.group, swimmers.group);
-      const ranges = createShadows(uniforms, data.peaks.length);
-      peaks = data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.019 * size, tall: 0.024 * size }));
-      peaks.forEach((peak, i) => ranges.set(i, peak));
-      const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
-      data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
-      // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length);
-      props.add(ranges.mesh, woods.mesh, shade.mesh);
-      clayDrops = stops.map(stop => {
-        const model = stop.image ? null : createClayDrop(stop.object);
-        if (model) { model.visible = false; scene.add(model); }
-        return model;
-      });
-      space = createSpace(still);
-      space.group.visible = planets!.group.visible = clayEarth.visible = props.visible = false;
-      camera.add(planets!.group);
-      scene.add(space.group, clayEarth, props);
-    }).catch(error => { clayLoading = null; throw error; });
-    return clayLoading;
-  }
-  function apply(next: Look) {
-    if (next === 'real') sharpen();
-    starField.visible = next !== 'clay';
-    look = next;
-    const clay = look === 'clay';
-    realEarth.visible = air.visible = !clay;
-    if (clayEarth) clayEarth.visible = clay;
-    if (props) props.visible = clay;
-    if (space) space.group.visible = clay;
-    if (planets) planets.group.visible = clay;
-    if (!clay) bright = false;
-    lamp.intensity = clay ? 2.75 : 1.5;
-    glow.intensity = clay ? 1.15 : 0.6;
-    ballMaterial.map = clay ? uniforms.snowClay.value : null;
-    ballMaterial.needsUpdate = true;
-    masts.geometry = clay ? clayMast : steelMast;
-    masts.material = clay ? rolledClay : steel;
-    while (flashes.length) clearFlash(0);
-    pins.forEach((pin, index) => {
-      pin.geometry = clay ? clayPinGeometry : pinGeometry;
-      pin.material = pinLooks[index]![look];
+    // Phones get fewer corners.
+    const geometry = window.matchMedia('(pointer: coarse)').matches ? groundMesh(280, 600) : groundMesh(450, 1000);
+    clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
+    clayEarth.frustumCulled = false;
+    props = createProps(data, tiles, sheet, uniforms, onGlobe);
+    landmarks = createClayLandmarks(onGlobe);
+    props.add(landmarks.group);
+    // They keep off the round base of every drop, 0.0215 across at full size.
+    const bases = stops.map((stop, index) => ({ up: ups[index]!, round: () => 0.0215 * sizeOf(stop) }));
+    herd = createHerd(onGlobe, data.pasture, bases, still);
+    props.add(herd.group);
+    clouds = createClouds(uniforms, still);
+    props.add(clouds.group);
+    if (weather) clouds.setWeather(weather); else if (weather === null) clouds.makeUp();
+    // How high the clay stands at a place, read off the map of it.
+    const reading = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const map = shape!.image as HTMLImageElement;
+    const ground = (lat: number, lon: number) => {
+      reading.drawImage(map, (lon + 180) / 360 * map.width - 2, (90 - lat) / 180 * map.height - 2, 4, 4, 0, 0, 1, 1);
+      return reading.getImageData(0, 0, 1, 1).data[0]! / 255 * 0.032 - 0.006;
+    };
+    volcanoes = createVolcanoes(onGlobe, ground, ups, still);
+    volcanoes.setEruptions(eruptions);
+    props.add(volcanoes.group);
+    friends = createFriends(onGlobe, ground, still);
+    flock = createFlock(ground, still);
+    eyelids = createEyelids(still);
+    props.add(friends.group, flock.group);
+    cats = createCats(onGlobe, ground, [
+      ...bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })),
+      // They keep off whoever is hopping by, too.
+      ...friendList.map(({ lat, lon }, index) => ({ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) })),
+    ], still);
+    props.add(cats.group);
+    flyers = createSky(1 + CLAY_GROUND, still);
+    planets = createPlanets(still);
+    pile = createPile();
+    props.add(pile.group);
+    swimmers = createSea(still);
+    props.add(flyers.group, swimmers.group);
+    const ranges = createShadows(uniforms, data.peaks.length);
+    peaks = data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.019 * size, tall: 0.024 * size }));
+    peaks.forEach((peak, i) => ranges.set(i, peak));
+    const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
+    data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
+    // Each drop has its base, its pole and its ball.
+    shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length);
+    props.add(ranges.mesh, woods.mesh, shade.mesh);
+    clayDrops = stops.map(stop => {
+      const model = stop.image ? null : createClayDrop(stop.object);
+      if (model) { model.visible = false; scene.add(model); }
+      return model;
     });
-    // A hand-rolled ball in place of crystal.
-    ball.geometry = clay ? rolled : facets;
-    ballMaterial.flatShading = !clay;
-    ballMaterial.metalness = clay ? 0 : 0.45;
-    ballMaterial.roughness = clay ? 0.7 : 0.25;
+    space = createSpace(still);
+    camera.add(planets.group);
+    scene.add(space.group, clayEarth, props);
+    // The featured ball is set down afresh, on ground that is there now.
     rigStop = null;
+    built = true;
   }
 
   /** How big a stop's drop is drawn. They grow as you pull back, so they stay visible from far away. */
-  const grown = () => Math.max(1, Math.min(view.distance, farthest * 1.3) / (look === 'clay' ? 0.8 : 0.55));
+  const grown = () => Math.max(1, Math.min(view.distance, farthest * 1.3) / 0.8);
   const sizeOf = (stop: Stop) => grown() * (stop === rigStop ? 1 : 0.5);
   const matrix = new THREE.Matrix4();
   const wide = new THREE.Vector3();
@@ -641,16 +510,16 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     stops.forEach((stop, index) => {
       const up = ups[index]!;
       const pin = pins[index]!;
-      const art = look === 'clay' ? ballArt[index] ?? null : null;
-      const model = look === 'clay' ? clayDrops[index] ?? null : null;
+      const art = ballArt[index] ?? null;
+      const model = clayDrops[index] ?? null;
       const { out } = states[index]!;
       // They sink into the clay when their time is over, and come up again before the next.
-      risen[index] = risen[index]! < 0 || still || look === 'real' ? Number(out) : THREE.MathUtils.clamp(risen[index]! + (out ? 1 : -1) * delta / 1.6, 0, 1);
+      risen[index] = risen[index]! < 0 || still || !built ? Number(out) : THREE.MathUtils.clamp(risen[index]! + (out ? 1 : -1) * delta / 1.6, 0, 1);
       const share = risen[index]!;
       const size = Math.max(1e-5, sizeOf(stop) * (share * share * (3 - 2 * share) + 0.35 * Math.sin(share * Math.PI) * share));
-      const push = look === 'clay' ? pokes.at(up) : 0;
+      const push = pokes.at(up);
       const beat = uniforms.dance.value;
-      const squash = THREE.MathUtils.clamp(push, -0.6, 1.2) + (look === 'clay' ? beat.x * 0.24 * Math.sin(beat.y + index) : 0);
+      const squash = THREE.MathUtils.clamp(push, -0.6, 1.2) + beat.x * 0.24 * Math.sin(beat.y + index);
       const [thick, high] = [size * (1 + 0.26 * squash), size * (1 - 0.42 * squash)];
       const foot = up.clone().multiplyScalar(standing(stop) - push * uniforms.pokeDeep.value);
       masts.setMatrixAt(index, matrix.compose(foot, turns[index]!, wide.set(thick, high, thick)));
@@ -659,12 +528,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const rest = art ? 0.023 : model ? 0.0055 + 0.015 * (model.userData.half as number) : 0.016;
       const y = POLE - (POLE - rest) * progress;
       pin.position.copy(foot).addScaledVector(up, y * high);
-      if (look === 'clay' && shade) {
+      if (shade) {
         shade.set(index * 3, { up, wide: 0.036 * size, tall: 0.007 * size });
         shade.set(index * 3 + 1, { up, wide: 0.0048 * size, tall: y * size });
         shade.set(index * 3 + 2, { up, wide: 0.026 * size, tall: 0, lift: y * size });
       }
-      pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
+      pin.scale.setScalar(0.011 * size);
       pin.visible = share > 0 && !art && !model && stop !== rigStop;
       const clayDrop = clayDrops[index];
       if (clayDrop) {
@@ -687,7 +556,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const sign = signs[index];
       if (!sign) return;
       // Neighbours share one sign.
-      sign.visible = look === 'clay' && arrived && share > 0.5 && !signed.some(other => other.distanceTo(up) < 0.1 * grown());
+      sign.visible = arrived && share > 0.5 && !signed.some(other => other.distanceTo(up) < 0.1 * grown());
       if (!sign.visible) return;
       signed.push(up);
       // On top of the mast, as in Times Square.
@@ -695,18 +564,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends && cats && flock) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (landmarks && herd && flyers && volcanoes && friends && cats && flock) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
   return {
-    ready,
+    load,
     firework,
-    async setLook(next: Look) {
-      wanted = next;
-      if (next === 'clay') await loadClay();
-      if (wanted === next) apply(next);
-    },
     get free() { return free || Boolean(trip.to); },
     /** Whether they are at, or on the way to or from, somewhere off the Earth. */
     get away() { return Boolean(trip.to) || trip.done < 1; },
@@ -728,13 +592,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     },
     /** Clay odds and ends coming down round a place: see `createPile`. */
     litter(stop: Stop, since: number, over: number, amount: number, left: number) {
-      if (look === 'clay') pile?.update(ups[stops.indexOf(stop)]!, standing(stop) + 0.0005, Math.min(1.8, grown()), since, over, amount, left);
+      pile?.update(ups[stops.indexOf(stop)]!, standing(stop) + 0.0005, Math.min(1.8, grown()), since, over, amount, left);
     },
     /** How much everything dances when it isn't a party, from 0 to 1. */
     sway(amount: number) { if (!party) uniforms.dance.value.x = still ? 0 : amount; },
     /** A firework out in the open, somewhere within `spread` (in globe radii) of a place. */
     light(lat: number, lon: number, spread: number) {
-      if (still || look !== 'clay' || !cut) return;
+      if (still || !cut) return;
       const up = onGlobe(lat, lon);
       if (!facing(up)) return;
       // Evenly over a patch of ground that is wider than it is deep.
@@ -758,7 +622,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       });
       if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
     },
-    setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
+    setSun(lat: number, lon: number) { sun.copy(onGlobe(lat, lon)); },
     /** The satellites' last few hours of clouds, the oldest first, or null if there is no word from them. */
     setWeather(hours: Hour[] | null) {
       weather = hours;
@@ -767,7 +631,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     /** Where the Moon and planets are, and what on the page covers the sky, in shares of it. */
     setSky(next: Heavens, over: PlanetView['cover']) { above = next; cover = over; },
     /** Where the cats have got to. */
-    cats() { return look === 'clay' ? cats?.where() ?? null : null; },
+    cats() { return cats?.where() ?? null; },
     /** The tiny friends: see friends.ts. */
     settle(index: number, asleep: boolean) { friends?.settle(index, asleep); },
     /** What one is acting out with the visitor, or null once they are done. */
@@ -777,23 +641,23 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       acting = act && { index, act };
     },
     /** How far the visitor's eyes are closed, from 0 to 1. */
-    get lids() { return look === 'clay' ? eyelids?.shut ?? 0 : 0; },
-    /** Just above a friend's head on the screen, or null when it is round the back, or the clay world isn't up. */
+    get lids() { return eyelids?.shut ?? 0; },
+    /** Just above a friend's head on the screen, or null when it is round the back, or not here yet. */
     friendAt(index: number, up: { lat: number; lon: number }) {
-      return look === 'clay' && friends && facing(onGlobe(up.lat, up.lon)) ? { ...project(friends.above(index)), asleep: friends.asleep(index) } : null;
+      return friends && facing(onGlobe(up.lat, up.lon)) ? { ...project(friends.above(index)), asleep: friends.asleep(index) } : null;
     },
     /** Volcanoes that are active today. */
     setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
     /** The planet, galaxy or volcano being visited or just poked: its name, and the spot on the screen just above it. */
     named() {
       const now = performance.now();
-      const there = look === 'clay' && trip.to ? planets?.spot(trip.to) ?? space?.spot(trip.to) : null;
+      const there = trip.to ? planets?.spot(trip.to) ?? space?.spot(trip.to) : null;
       if (there) {
         if (trip.done < 0.75) return null;
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
         return { name: trip.to!, far: above?.far[trip.to as Name], ...project(there.at.addScaledVector(up, there.size * 1.1)) };
       }
-      const found = look === 'clay' && (volcanoes?.named(now) ?? planets?.named(now) ?? space?.named(now));
+      const found = volcanoes?.named(now) ?? planets?.named(now) ?? space?.named(now);
       return found ? { name: found.name, far: undefined, ...project(found.top) } : null;
     },
     /** Where every ball is, in the order of `stops`. */
@@ -812,7 +676,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
         rig.position.copy(onGlobe(stop.lat, stop.lon, standing(stop)));
         rig.quaternion.setFromUnitVectors(UP, onGlobe(stop.lat, stop.lon));
         ballMaterial.color.set(stop.color);
-        ballMaterial.emissive.set(stop.color).multiplyScalar(look === 'clay' ? 0.22 : 0.55);
+        ballMaterial.emissive.set(stop.color).multiplyScalar(0.22);
         picture.visible = Boolean(stop.image);
         if (stop.image) {
           const texture = loader.load(`${base}${stop.image.replace(/^\/balldrop\//, '')}`);
@@ -823,7 +687,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
         }
       }
       // Where there is a picture of the ball, that is what drops.
-      ball.visible = !stop.image && !(look === 'clay' && (ballArt[stops.indexOf(stop)] || clayDrops[stops.indexOf(stop)]));
+      ball.visible = !stop.image && !ballArt[stops.indexOf(stop)] && !clayDrops[stops.indexOf(stop)];
       const y = POLE - (POLE - 0.016) * progress;
       ball.position.y = y;
       picture.position.y = y;
@@ -838,7 +702,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     /** Where the ground at any place is on the screen, or null when it is round the back. */
     placeAt({ lat, lon }: { lat: number; lon: number }) {
       const up = onGlobe(lat, lon);
-      return facing(up) ? project(up.clone().multiplyScalar(1 + (look === 'clay' ? CLAY_GROUND : 0))) : null;
+      return facing(up) ? project(up.clone().multiplyScalar(1 + CLAY_GROUND)) : null;
     },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
@@ -848,9 +712,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     },
     render(covered: number) {
       const now = performance.now();
-      // Stop-motion: the clay world moves twelve times a second, except while being handled.
-      if (look === 'clay' && !still && !pointers.size && now - clock < 1000 / 12) return;
-      if (look === 'clay' && !still) uniforms.boil.value.setScalar((Math.floor(now / 250) % 3) * 0.035);
+      // Stop-motion: the world moves twelve times a second, except while being handled.
+      if (!still && !pointers.size && now - clock < 1000 / 12) return;
+      if (!still) uniforms.boil.value.setScalar((Math.floor(now / 250) % 3) * 0.035);
       const delta = Math.min(0.1, (now - clock) / 1000);
       clock = now;
       resize(covered);
@@ -871,8 +735,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const wantedDistance = Math.min(farthest, Math.max(goal.distance, apart * 1.8));
       // Stop zooming where the surface would start to fall apart, and before the globe gets tiny.
       // The cats are worth a closer look.
-      const closest = Math.min(goal.distance, look === 'clay' ? 0.3 : 0.34);
-      zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * (look === 'clay' ? 5.2 : 1.3) / wantedDistance));
+      const closest = Math.min(goal.distance, 0.3);
+      zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * 5.2 / wantedDistance));
       const distance = wantedDistance * zoom;
       view.lat += (goal.lat - view.lat) * ease;
       view.lon += turn * ease;
@@ -895,67 +759,45 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       camera.updateProjectionMatrix();
       // How far back it all looks from there: the whole Earth, with the planets round it.
       const pulled = lerp(view.distance, Math.max(view.distance, farthest * 2.3), seen);
-      lamp.position.copy(camera.position);
-      if (look === 'clay') {
-        // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
-        const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-        uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(ahead, 0.55).addScaledVector(right, -0.65).normalize();
-        if (seen) uniforms.key.value.lerp(new THREE.Vector3(-0.65, 0.55, 0.85).applyQuaternion(camera.quaternion).normalize(), seen).normalize();
-        lamp.position.copy(uniforms.key.value).multiplyScalar(10);
-        aimGround(uniforms.facing.value, uniforms.reach, camera.position);
-        landmarks?.update(grown());
-        landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
-        herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
-        clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
-        cats?.update(now, delta, camera.position, grown(), uniforms.dance.value);
-        friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
-        if (friends && flock && eyelids) {
-          const { index, act } = acting ?? { index: 0, act: null };
-          const near = friendList[index]!.near;
-          const counting = act?.show === 'flock';
-          if (counting) { const { root, foot, size } = friends.spot(index); flock.meet(index, near, root, foot, size); }
-          flock.update(counting ? act!.passed : null, Boolean(act?.numbered), delta);
-          eyelids.update(act?.show === 'eyelids' ? act : null, near, camera.aspect, delta);
-        }
-        volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
-        const daylight = target.dot(uniforms.sun.value);
-        if (space) {
-          dark = space.update(now, delta, above?.spun ?? 0, daylight, pulled, uniforms.dance.value, trip.held ? { name: trip.held, spin: trip.swung } : null);
-          bright = dark < 0.5;
-        }
-        swimmers?.update(now, grown(), uniforms.dance.value);
-        flyers?.update({ now, grown: grown(), dance: uniforms.dance.value });
+      // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(ahead, 0.55).addScaledVector(right, -0.65).normalize();
+      if (seen) uniforms.key.value.lerp(new THREE.Vector3(-0.65, 0.55, 0.85).applyQuaternion(camera.quaternion).normalize(), seen).normalize();
+      lamp.position.copy(uniforms.key.value).multiplyScalar(10);
+      aimGround(uniforms.facing.value, uniforms.reach, camera.position);
+      landmarks?.update(grown());
+      landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
+      herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
+      clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
+      cats?.update(now, delta, camera.position, grown(), uniforms.dance.value);
+      friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
+      if (friends && flock && eyelids) {
+        const { index, act } = acting ?? { index: 0, act: null };
+        const near = friendList[index]!.near;
+        const counting = act?.show === 'flock';
+        if (counting) { const { root, foot, size } = friends.spot(index); flock.meet(index, near, root, foot, size); }
+        flock.update(counting ? act!.passed : null, Boolean(act?.numbered), delta);
+        eyelids.update(act?.show === 'eyelids' ? act : null, near, camera.aspect, delta);
       }
+      volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
+      const daylight = target.dot(sun);
+      if (space) {
+        dark = space.update(now, delta, above?.spun ?? 0, daylight, pulled, uniforms.dance.value, trip.held ? { name: trip.held, spin: trip.swung } : null);
+        bright = dark < 0.5;
+      }
+      swimmers?.update(now, grown(), uniforms.dance.value);
+      flyers?.update({ now, grown: grown(), dance: uniforms.dance.value });
 
       rig.scale.setScalar(grown());
       if (rigStop) rig.visible = states[stops.indexOf(rigStop)]!.out;
       camera.updateMatrixWorld();
-      if (look === 'clay') {
-        planets?.update({
-          now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: pulled, whole: farthest,
-          dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung } : null,
-        });
-      }
+      planets?.update({
+        now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: pulled, whole: farthest,
+        dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung } : null,
+      });
       placeDrops(delta);
       ball.rotation.y += delta * 0.8;
 
-      for (let i = bursts.length - 1; i >= 0; i--) {
-        const burst = bursts[i]!;
-        burst.age += delta;
-        const positions = burst.points.geometry.getAttribute('position') as THREE.BufferAttribute;
-        burst.velocity.forEach((velocity, n) => {
-          velocity.addScaledVector(burst.down, delta * 0.025).multiplyScalar(1 - delta * 0.9);
-          positions.setXYZ(n, positions.getX(n) + velocity.x * delta, positions.getY(n) + velocity.y * delta, positions.getZ(n) + velocity.z * delta);
-        });
-        positions.needsUpdate = true;
-        burst.points.material.opacity = Math.max(0, 1 - burst.age / 2.4);
-        if (burst.age > 2.4) {
-          scene.remove(burst.points);
-          burst.points.geometry.dispose();
-          burst.points.material.dispose();
-          bursts.splice(i, 1);
-        }
-      }
       for (let i = flashes.length - 1; i >= 0; i--) {
         const flash = flashes[i]!;
         flash.age += delta;
@@ -968,7 +810,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
         flash.sprite.material.opacity = 1 - THREE.MathUtils.smoothstep(flash.age, flash.life - 0.5, flash.life);
         flash.sprite.material.alphaTest = 0.25 * flash.sprite.material.opacity;
       }
-      const blink = look === 'clay' && eyelids && eyelids.shut > 0 ? eyelids : null;
+      if (!built) return;
+      const blink = eyelids && eyelids.shut > 0 ? eyelids : null;
       // With your eyes closed there is no world to draw.
       if (!blink || blink.shut < 1) renderer.render(scene, camera);
       if (blink) {

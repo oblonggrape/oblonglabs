@@ -10,6 +10,8 @@ import sharp from 'sharp';
 import { stops } from '../src/data/balldrop.ts';
 
 const folder = fileURLToPath(new URL('../public/balldrop/', import.meta.url));
+// Made by balldrop-textures.mjs. Only this script looks at them; they are not on the site.
+const earth = fileURLToPath(new URL('earth/', import.meta.url));
 const W = 4096;
 const H = 2048;
 const PER_DEG = W / 360;
@@ -49,7 +51,7 @@ const bumps = (x, y, scale, offset = 0) => noise(sphere[y][0] * lon[x][0] * scal
 
 // ---- Land and sea ----------------------------------------------------------------------------------
 
-const source = await sharp(`${folder}day-4096.jpg`).resize(W, H).removeAlpha().raw().toBuffer();
+const source = await sharp(`${earth}day-4096.jpg`).resize(W, H).removeAlpha().raw().toBuffer();
 const found = Buffer.alloc(W * H);
 const white = new Uint8Array(W * H);
 const darkGreen = new Uint8Array(W * H);
@@ -132,7 +134,7 @@ const ROLLED = [
 ];
 const wet = new Uint8Array(W * H);
 {
-  const day = await sharp(`${folder}day-8192.jpg`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const day = await sharp(`${earth}day-8192.jpg`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const [dw, per] = [day.info.width, day.info.width / 360];
   const traced = Buffer.alloc(dw * day.info.height);
   const rowOf = lat => Math.floor((90 - lat) * per);
