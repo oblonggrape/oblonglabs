@@ -269,6 +269,11 @@ const forest = regions([
 const jungle = await sharp(Buffer.from(darkGreen), { raw: { width: W, height: H, channels: 1 } }).blur(7).toColourspace('b-w').raw().toBuffer();
 for (let i = 0; i < W * H; i++) forest[i] = Math.max(forest[i], smooth(90, 190, jungle[i]));
 
+// Open farmland south of Lake Erie, so no trees stand in front of it.
+around(40.9, -81.3, 4.2, (i, east, north, x, y) => {
+  forest[i] *= smooth(0.72, 1.05, Math.hypot(east / 3.6, north / 2.1) + bumps(x, y, 30, 4) * 0.35);
+});
+
 /** Points every `step` degrees along a line of [latitude, longitude] corners. */
 function walk(corners, step) {
   const points = [];
