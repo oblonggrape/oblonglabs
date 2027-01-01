@@ -1,4 +1,5 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
+import { createPops } from './pops';
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
 import { prepareLetters, writeClay } from './letters';
@@ -11,7 +12,6 @@ const PREVIEW = 10_000;
 const PARTY_DROP = 8_000;
 const PARTY = 32_000;
 // The tune that plays as the ball lands: a file name in public/balldrop/, such as 'drop.mp3'.
-// While this is empty there is no sound button.
 const TUNE: string = '';
 
 // Lake Placid, in the Adirondacks, gets a sky full of fireworks at midnight on New Year's: how many milliseconds
@@ -91,9 +91,10 @@ function endParty() {
   partyButton.textContent = 'Party';
 }
 
+const pops = createPops();
 let globe: ReturnType<typeof createGlobe> | null = null;
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; } });
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onPop: loud => pops.pop(loud) });
   globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
 } catch {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
@@ -412,13 +413,13 @@ share.addEventListener('click', async () => {
   }
 });
 
-sound.hidden = !tune;
+sound.hidden = !('AudioContext' in window);
 sound.addEventListener('click', () => {
   soundOn = !soundOn;
   sound.setAttribute('aria-pressed', String(soundOn));
   sound.textContent = soundOn ? 'Sound on' : 'Sound off';
   // Playing it on the tap is what lets a phone play it again later.
-  if (soundOn) playTune(); else tune?.pause();
+  if (soundOn) { pops.start(); playTune(); } else { pops.stop(); tune?.pause(); }
 });
 function setName(typed: string) {
   const name = [...typed.replace(/\s+/g, ' ').trim()].slice(0, 16).join('');

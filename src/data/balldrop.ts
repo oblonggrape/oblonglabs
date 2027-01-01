@@ -62,6 +62,8 @@ export const stops: Stop[] = [
   stop('honolulu', 'Honolulu', 'Hawaii', 21.3069, -157.8583, 'Pacific/Honolulu'),
   stop('pago-pago', 'Pago Pago', 'American Samoa', -14.2756, -170.702, 'Pacific/Pago_Pago'),
   stop('boston', 'Boston', 'Massachusetts', 42.3601, -71.0589, 'America/New_York'),
+  // The only one between Cape Verde and Rio.
+  stop('nuuk', 'Nuuk', 'Greenland', 64.1814, -51.6941, 'America/Nuuk'),
   { ...stop('washington', 'Washington', 'DC', 38.9072, -77.0369, 'America/New_York'), looking: -25 },
   { ...stop('rochester', 'Rochester', 'New York', 43.1566, -77.6088, 'America/New_York'), looking: 20 },
   { ...stop('lake-placid', 'Lake Placid', 'New York', 44.2795, -73.9799, 'America/New_York'), looking: 25 },

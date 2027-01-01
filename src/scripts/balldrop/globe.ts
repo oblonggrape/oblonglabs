@@ -62,6 +62,8 @@ export interface GlobeOptions {
   stops: Stop[];
   onPick: (stop: Stop) => void;
   onDrag: () => void;
+  /** A firework has just gone off, this loud from 0 to 1. */
+  onPop: (loud: number) => void;
 }
 
 /** How one stop's drop stands: how far down its ball is, from 0 to 1, and whether it is already 2027 there. */
@@ -69,7 +71,7 @@ export interface DropState { progress: number; arrived: boolean }
 
 export type Look = 'real' | 'clay';
 
-export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOptions) {
+export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x02040a);
@@ -229,8 +231,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   function firework(at?: Stop) {
     const stop = at ?? rigStop;
     if (!stop || still) return;
+    if (look === 'real' && stop !== rigStop && !party) return;
+    onPop(stop === rigStop ? 1 : 0.5);
     if (look === 'clay') { if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : grown() > 1 ? 2 : 1.4)); return; }
-    if (stop !== rigStop && !party) return;
     const size = sizeOf(stop);
     const normal = onGlobe(stop.lat, stop.lon);
     const origin = normal.clone().multiplyScalar(standing(stop) + POLE * (1 + Math.random() * 0.8) * size)
@@ -566,6 +569,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const north = new THREE.Vector3().crossVectors(up, east);
       const [turned, out] = [Math.random() * Math.PI * 2, Math.sqrt(Math.random()) * spread];
       up.addScaledVector(east, Math.cos(turned) * out).addScaledVector(north, Math.sin(turned) * out * 0.6).normalize();
+      onPop(0.7);
       clayFirework(up, 1 + CLAY_GROUND, grown() * (0.45 + Math.random() * 0.5), true);
     },
     /** A firework over one of `places` that is in view and not behind `cover`. */
