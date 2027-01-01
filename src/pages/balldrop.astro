@@ -53,6 +53,7 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
           <button type="button" data-recenter hidden>Recenter</button>
         </div>
         <div class="controls" id="settings" data-settings>
+          <label class="field"><span>Name</span> <input data-name type="text" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Whose New Year is it?" /></label>
           <div class="modes" role="group" aria-label="Camera">
             <button type="button" data-follow aria-pressed="true">Follow</button>
             <button type="button" data-stay aria-pressed="false">Stay here</button>
@@ -126,7 +127,7 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   .numbers.long {font-size:42px;}
   .numbers:empty {display:none;}
   .news {position:absolute;top:9%;left:388px;right:24px;text-align:center;pointer-events:none;}
-  .news > * {filter:drop-shadow(0 5px 7px rgb(10 14 50 / .4));}
+  .news > * {filter:drop-shadow(0 0 2px rgb(10 14 50 / .55)) drop-shadow(0 4px 9px rgb(10 14 50 / .6));}
   .news .clay-text {font-size:clamp(40px,5vw,84px);text-wrap:balance;}
   /* Beside the mast, so the ball stays in view. */
   .news .ten {position:fixed;top:12%;left:calc(50% + clamp(30px,8vw,120px));font-size:clamp(110px,20vw,260px);white-space:nowrap;}

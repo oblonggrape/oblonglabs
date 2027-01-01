@@ -9,7 +9,7 @@ import { createPokes } from './pokes';
 import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
-import { CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { aimGround, CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
 
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -86,6 +86,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
     sandClay: { value: new THREE.Texture() }, glacialClay: { value: new THREE.Texture() },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
+    // See `groundMesh` in clay.ts.
+    facing: { value: new THREE.Matrix3() }, reach: { value: 1 },
     // See `poking` in clay.ts.
     pokes: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0)) }, pokeWide: { value: 0.03 }, pokeDeep: { value: 0.008 }, dance: { value: new THREE.Vector2() },
   };
@@ -193,18 +195,24 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   // Clay fireworks are your pictures of them, popping open and sinking away.
   interface Flash { sprite: THREE.Sprite; age: number; life: number; size: number; drift: THREE.Vector3 }
   const flashes: Flash[] = [];
-  function clayFirework(stop: Stop) {
-    const up = ups[stops.indexOf(stop)]!;
-    const size = sizeOf(stop) * (party ? 2 : 1);
+  /** Pops one open beside a mast, or `loose` in the air over a place with no mast. */
+  function clayFirework(up: THREE.Vector3, foot: number, size: number, loose = false) {
+    // Plenty for any sky, and a limit for a slow phone.
+    if (flashes.length > 90) return;
     const falling = Math.random() < 0.3;
     const cells = falling ? CONFETTI : FIREWORKS;
     const sprite = new THREE.Sprite(cut!(cells[Math.floor(Math.random() * cells.length)]!));
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const above = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    // To either side of the mast, so the ball stays in the clear.
-    const aside = (Math.random() < 0.5 ? -1 : 1) * (0.035 + Math.random() * 0.075);
-    sprite.position.copy(up).multiplyScalar(standing(stop) + POLE * 0.75 * size)
+    // To either side of the mast, so the ball stays in the clear. A neighbour's go on the far side from the ball being
+    // watched, as some neighbours stand between it and the camera.
+    const watched = rigStop && ups[stops.indexOf(rigStop)]!;
+    const side = watched && watched !== up ? Math.sign(up.dot(right) - watched.dot(right)) || 1 : Math.random() < 0.5 ? -1 : 1;
+    const aside = loose ? 0 : side * (0.035 + Math.random() * 0.075);
+    sprite.position.copy(up).multiplyScalar(foot + POLE * (loose ? 0.35 + Math.random() * 0.9 : 0.75) * size)
       .addScaledVector(right, aside * size).addScaledVector(above, (Math.random() * 0.075 - 0.01) * size);
+    // Behind the ball, as seen from here, so nothing ever hides it.
+    sprite.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2), loose ? -0.06 * grown() : -0.045 * size);
     sprite.material.rotation = (Math.random() - 0.5) * 0.7;
     sprite.scale.setScalar(0.001);
     scene.add(sprite);
@@ -219,7 +227,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   function firework(at?: Stop) {
     const stop = at ?? rigStop;
     if (!stop || still) return;
-    if (look === 'clay') { if (cut) clayFirework(stop); return; }
+    if (look === 'clay') { if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : 1.4)); return; }
     if (stop !== rigStop && !party) return;
     const size = sizeOf(stop);
     const normal = onGlobe(stop.lat, stop.lon);
@@ -398,19 +406,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       for (const { clay } of pinLooks) clay.map = tiles.snow;
       feet = data.feet;
 
-      // A cube blown up into a ball, so the clay is as detailed at the poles as anywhere. Phones get fewer corners.
-      const cuts = window.matchMedia('(pointer: coarse)').matches ? 170 : 280;
-      const geometry = new THREE.BoxGeometry(2, 2, 2, cuts, cuts, cuts);
-      const corners = geometry.getAttribute('position') as THREE.BufferAttribute;
-      const corner = new THREE.Vector3();
-      for (let i = 0; i < corners.count; i++) {
-        corner.fromBufferAttribute(corners, i).normalize();
-        corners.setXYZ(i, corner.x, corner.y, corner.z);
-      }
-      geometry.deleteAttribute('normal');
-      geometry.deleteAttribute('uv');
-      geometry.computeBoundingSphere();
+      // Phones get fewer corners.
+      const geometry = window.matchMedia('(pointer: coarse)').matches ? groundMesh(280, 600) : groundMesh(450, 1000);
       clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
+      clayEarth.frustumCulled = false;
       props = createProps(data, tiles, sheet, uniforms, onGlobe);
       landmarks = createClayLandmarks(onGlobe);
       props.add(landmarks.group);
@@ -549,9 +548,21 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       party = on;
       uniforms.dance.value.x = still ? 0 : dancing;
     },
-    /** A firework over one of the drops in view. */
-    celebrate() {
-      const inView = stops.filter((_stop, index) => facing(ups[index]!));
+    /** A firework out in the open, somewhere within `spread` (in globe radii) of a place. */
+    light(lat: number, lon: number, spread: number) {
+      if (still || look !== 'clay' || !cut) return;
+      const up = onGlobe(lat, lon);
+      if (!facing(up)) return;
+      // Evenly over a patch of ground that is wider than it is deep.
+      const east = new THREE.Vector3().crossVectors(UP, up).normalize();
+      const north = new THREE.Vector3().crossVectors(up, east);
+      const [turned, out] = [Math.random() * Math.PI * 2, Math.sqrt(Math.random()) * spread];
+      up.addScaledVector(east, Math.cos(turned) * out).addScaledVector(north, Math.sin(turned) * out * 0.6).normalize();
+      clayFirework(up, 1 + CLAY_GROUND, grown() * (0.45 + Math.random() * 0.5), true);
+    },
+    /** A firework over one of `places` that is in view. */
+    celebrate(places = stops) {
+      const inView = places.filter(stop => facing(ups[stops.indexOf(stop)]!));
       if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
     },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
@@ -637,6 +648,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(north, 0.55).addScaledVector(right, -0.65).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
+        aimGround(uniforms.facing.value, uniforms.reach, camera.position);
         landmarks?.update(grown());
         landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         clouds?.update(now, camera.position, target, uniforms.dance.value);

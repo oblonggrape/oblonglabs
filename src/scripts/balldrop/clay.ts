@@ -51,17 +51,73 @@ export const studio = `
     return lit + 0.04 * pow(max(dot(normal, normalize(key + view)), 0.0), 16.0) * shadow;
   }`;
 
+/** How far around a point the ground's height is blended, in globe radii. */
+const BLEND = '0.0042';
 export const clayVertex = `
-  uniform sampler2D shapeMap;
+  uniform sampler2D shapeMap; uniform mat3 facing; uniform float reach;
   varying vec3 vWorld;
   ${common}
   ${poking}
+  // The height, blended with its surroundings in a circle. Read straight from the map, slanting cliffs come out in steps.
+  float smoothed(vec3 dir) {
+    vec2 uv = uvOf(dir);
+    vec2 size = ${BLEND} / vec2(2.0 * PI * max(length(dir.xz), 0.05), PI);
+    float sum = textureLod(shapeMap, uv, 0.5).r * 0.16;
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * PI / 3.0;
+      sum += textureLod(shapeMap, uv + vec2(cos(a), sin(a)) * size, 0.5).r * 0.07
+        + textureLod(shapeMap, uv + vec2(cos(a + 0.52), sin(a + 0.52)) * size * 0.5, 0.5).r * 0.07;
+    }
+    return sum;
+  }
   void main() {
-    vec3 dir = normalize(position);
-    float height = textureLod(shapeMap, uvOf(dir), 1.6).r * SPAN + LOW - poked(dir) * pokeDeep;
+    // See groundMesh: x and y are a direction along the ground, and z how far out to go.
+    float away = position.z * reach;
+    vec3 dir = normalize(facing * vec3(position.xy * sin(away), cos(away)));
+    float height = smoothed(dir) * SPAN + LOW - poked(dir) * pokeDeep;
     vWorld = (modelMatrix * vec4(dir * (1.0 + height), 1.0)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
+
+/**
+ * The ground: a round sheet laid over just the part of the globe you can see, with its middle right below the camera.
+ * All its corners go where you are looking, so a coast stays smooth up close. `aimGround` says where that is.
+ */
+export function groundMesh(rings: number, sides: number) {
+  const corners = new Float32Array((rings * sides + 1) * 3);
+  const faces = new Uint32Array(((rings - 1) * 2 + 1) * sides * 3);
+  let n = 0;
+  for (let r = 1; r <= rings; r++) for (let i = 0; i < sides; i++) {
+    // Every other ring is turned half a step, which makes the triangles even.
+    const angle = (i + (r % 2) / 2) / sides * Math.PI * 2;
+    corners.set([Math.cos(angle), Math.sin(angle), r / rings], (1 + (r - 1) * sides + i) * 3);
+    const next = (i + 1) % sides;
+    const outer = 1 + (r - 1) * sides;
+    if (r === 1) { faces.set([0, outer + i, outer + next], n); n += 3; continue; }
+    const inner = outer - sides;
+    // Which way each square is cut depends on which of its rings is the turned one.
+    faces.set(r % 2
+      ? [inner + i, outer + i, inner + next, inner + next, outer + i, outer + next]
+      : [inner + i, outer + i, outer + next, inner + i, outer + next, inner + next], n);
+    n += 6;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(corners, 3));
+  geometry.setIndex(new THREE.BufferAttribute(faces, 1));
+  return geometry;
+}
+
+const pole = new THREE.Vector3(0, 1, 0);
+const [east, north, out] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+export function aimGround(facing: THREE.Matrix3, reach: { value: number }, eye: THREE.Vector3) {
+  out.copy(eye).normalize();
+  east.crossVectors(pole, out);
+  if (east.lengthSq() < 1e-6) east.set(1, 0, 0); else east.normalize();
+  north.crossVectors(out, east);
+  facing.set(east.x, north.x, out.x, east.y, north.y, out.y, east.z, north.z, out.z);
+  // To the horizon, and on behind it as far as the highest land shows over the top.
+  reach.value = Math.acos(Math.min(1, 1 / eye.length())) + 0.28;
+}
 
 // A repeating picture of clay, pressed on from three sides so it never pinches at the poles. Each side is
 // turned the right way up, so the shading painted into the clay keeps coming from the top left.
@@ -98,8 +154,8 @@ export const clayFragment = `
     vec3 weight = pow(abs(dir), vec3(8.0));
     weight /= weight.x + weight.y + weight.z;
 
-    // Edges wander a little, as if pushed into place by hand.
-    vec3 nudged = normalize(dir + (vec3(noise(dir * 170.0), noise(dir * 170.0 + 7.0), noise(dir * 170.0 + 13.0)) - 0.5) * 0.0015);
+    // Edges wander in slow bends, as if pushed into place by hand. Any finer and a coast looks sawn.
+    vec3 nudged = normalize(dir + (vec3(noise(dir * 48.0), noise(dir * 48.0 + 7.0), noise(dir * 48.0 + 13.0)) - 0.5) * 0.0018);
     vec2 uv = uvOf(nudged);
     // The maps join at the back of the world; without this a line of the smallest mipmap shows there.
     vec2 dx = dFdx(uv); vec2 dy = dFdy(uv);
@@ -110,6 +166,19 @@ export const clayFragment = `
 
     // How far inland this is, in pixels of the map, which keeps the coast crisp up close.
     float inland = (shape.g * 255.0 - 128.0) / 16.0;
+    // The map counts whole squares, so up close a slanting coast is a staircase. Averaged in a circle, it is smooth.
+    float close = 1.0 - smoothstep(1.0, 2.2, lod);
+    float rounded = 0.0;
+    vec2 circle = vec2(0.0036) / vec2(2.0 * PI * max(length(dir.xz), 0.05), PI);
+    if (close > 0.0 && abs(inland) < 5.0) {
+      for (int i = 0; i < 8; i++) {
+        float a = (float(i) + 0.5) * PI / 4.0;
+        vec2 to = vec2(cos(a), sin(a)) * circle;
+        rounded += textureLod(shapeMap, uv + to, 0.7).g + textureLod(shapeMap, uv + to.yx * vec2(-0.5, 0.5) * circle / circle.yx, 0.7).g;
+      }
+      rounded = (rounded / 16.0 * 255.0 - 128.0) / 16.0;
+      inland = mix(inland, rounded, close * (1.0 - smoothstep(3.0, 5.0, abs(inland))));
+    }
     float soft = clamp(fwidth(inland), 0.05, 2.0);
     float land = smoothstep(-soft, soft, inland);
 

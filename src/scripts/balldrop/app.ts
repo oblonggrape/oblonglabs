@@ -14,6 +14,10 @@ const PARTY = 32_000;
 // While this is empty there is no sound button.
 const TUNE: string = '';
 
+// Lake Placid, in the Adirondacks, gets a sky full of fireworks at midnight on New Year's: how many milliseconds
+// the big show and then its last few stragglers go on for.
+const PLACID = { lat: 44.2795, lon: -73.9799, spread: 0.055, at: Date.parse('2027-01-01T00:00:00-05:00'), show: 80_000, after: 170_000 };
+
 const page = document.querySelector<HTMLElement>('[data-balldrop]')!;
 const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(`[data-${name}]`)!;
 const canvas = find<HTMLCanvasElement>('canvas');
@@ -47,6 +51,7 @@ const settings = find('settings');
 const share = find<HTMLButtonElement>('share');
 const sound = find<HTMLButtonElement>('sound');
 const partyButton = find<HTMLButtonElement>('party');
+const nameInput = find<HTMLInputElement>('name');
 
 // `?now=2026-12-31T23:59:30-05:00` rehearses any moment.
 const rehearsal = Date.parse(new URLSearchParams(location.search).get('now') ?? '');
@@ -61,6 +66,9 @@ let chosen: Stop = stops[0]!;
 let favoured: Stop | null = null;
 let previewStarted = 0;
 let partyStarted = 0;
+// Whoever the greeting is for, and until when it is being shown to them as they type. It never leaves this browser.
+let who = '';
+let nameShown = 0;
 const times = new Map<string, number | null>();
 
 for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
@@ -127,7 +135,7 @@ const rough = (ms: number) => {
 function headline(stop: Stop, time: number) {
   if (moment === 'midnight') {
     const there = localParts(time, stop.zone);
-    return there.month === 1 && there.day === 1 ? `Happy New Year, ${stop.name}!` : `Midnight in ${stop.name}`;
+    return there.month === 1 && there.day === 1 ? `Happy New Year, ${who || stop.name}!` : `Midnight in ${stop.name}`;
   }
   const names: Record<string, string> = { noon: 'Noon', sunrise: 'Sunrise', sunset: 'Sunset' };
   return `${names[moment] ?? 'It’s time'} in ${stop.name}`;
@@ -152,6 +160,8 @@ function arrivals(now: number) {
 
 let shownAlso = '';
 let lastFirework = 0;
+let nextEcho = 0;
+let lastPlacid = 0;
 let played = '';
 let soundOn = false;
 const tune = TUNE ? new Audio(`${page.dataset.base}${TUNE}`) : null;
@@ -173,7 +183,7 @@ function partyOn() {
   say(local, landed ? (page.classList.contains('clay') ? 'Tap anything to squish it.' : 'It is 2027 everywhere.') : 'Every ball on the globe is coming down.');
   say(upcoming, '');
   // The words make way for the dancing after a while.
-  const news = landed && left > -9000 ? 'Happy New Year, everyone!' : '';
+  const news = landed && left > -9000 ? `Happy New Year, ${who || 'everyone'}!` : '';
   say(banner, news);
   writeClay(clayBanner, news);
   writeClay(clayCountdown, countdown.textContent ?? '', true);
@@ -237,14 +247,15 @@ function update() {
     : gone ? `It dropped ${zoneTime(time, featured.zone)} there. Pick another day.`
     : day && !previewStarted ? `Drops ${zoneTime(time, featured.zone)} there`
     : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
-  const news = landed && time !== null ? headline(featured, time) : '';
+  const greeting = Boolean(who) && performance.now() < nameShown;
+  const news = landed && time !== null ? headline(featured, time) : greeting ? `Happy New Year, ${who}!` : '';
   say(banner, news);
   writeClay(clayBanner, news);
   writeClay(clayCountdown, countdown.textContent ?? '', true);
   // A day count needs more room.
   clayCountdown.classList.toggle('long', (countdown.textContent ?? '').length > 8);
   const landing = time === null ? null : localParts(time, featured.zone);
-  sign.hidden = !news || moment !== 'midnight' || landing?.year !== 2027 || landing.month !== 1 || landing.day !== 1;
+  sign.hidden = !landed || !news || moment !== 'midnight' || landing?.year !== 2027 || landing.month !== 1 || landing.day !== 1;
   // The last ten seconds, big.
   const last = Math.ceil(remaining / 1000);
   writeClay(ten, dropping && last >= 1 && last <= 10 ? String(last) : '');
@@ -304,6 +315,21 @@ function update() {
     globe.firework();
     // Everywhere else that has just landed joins in.
     if (!previewStarted && others.length) globe.firework(others[Math.floor(Math.random() * others.length)]);
+  }
+  // Nothing is drawn while the page is out of sight, so none pile up for later.
+  if (document.hidden) return;
+  // Now and then one or two more go up somewhere that has had its midnight.
+  if (performance.now() > nextEcho) {
+    if (nextEcho) {
+      const celebrated = stops.filter((_stop, i) => isNew[i]);
+      for (let n = Math.random() < 0.4 ? 2 : 1; n > 0; n--) globe.celebrate(celebrated);
+    }
+    nextEcho = performance.now() + 4000 + Math.random() * 5000;
+  }
+  const since = now - PLACID.at;
+  if (since >= 0 && since < PLACID.after && performance.now() - lastPlacid > (since < PLACID.show ? 85 : 450)) {
+    lastPlacid = performance.now();
+    globe.light(PLACID.lat, PLACID.lon, PLACID.spread);
   }
 }
 
@@ -394,6 +420,23 @@ sound.addEventListener('click', () => {
   // Playing it on the tap is what lets a phone play it again later.
   if (soundOn) playTune(); else tune?.pause();
 });
+function setName(typed: string) {
+  const name = [...typed.replace(/\s+/g, ' ').trim()].slice(0, 16).join('');
+  who = name.charAt(0).toUpperCase() + name.slice(1);
+}
+let typing = 0;
+nameInput.addEventListener('input', () => {
+  clearTimeout(typing);
+  // Once they pause, so it isn't read out letter by letter.
+  typing = window.setTimeout(() => {
+    setName(nameInput.value);
+    nameShown = performance.now() + 5000;
+    try { if (who) localStorage.setItem('balldrop-name', who); else localStorage.removeItem('balldrop-name'); } catch { /* Remembering it is optional. */ }
+    update();
+  }, 350);
+});
+try { nameInput.value = localStorage.getItem('balldrop-name') ?? ''; } catch { /* Storage may be blocked. */ }
+setName(nameInput.value);
 partyButton.addEventListener('click', () => {
   if (partyStarted) endParty();
   else {
