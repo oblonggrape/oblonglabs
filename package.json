@@ -9,7 +9,7 @@
     "build:all": "node scripts/build-sites.mjs",
     "preview": "astro preview --host 127.0.0.1",
     "check": "astro check",
-    "test": "node --experimental-strip-types --test src/brand/colors.test.ts src/scripts/balldrop/time.test.ts src/scripts/balldrop/visits.test.ts"
+    "test": "node --experimental-strip-types --test src/brand/colors.test.ts src/scripts/balldrop/time.test.ts src/scripts/balldrop/visits.test.ts src/scripts/balldrop/heavens.test.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",

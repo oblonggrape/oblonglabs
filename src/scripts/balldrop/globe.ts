@@ -5,6 +5,9 @@ import { createClayDrop } from './clay-drops';
 import { createClayLandmarks } from './clay-landmarks';
 import { createHerd } from './herd';
 import { createSea } from './sea';
+import type { Heavens } from './heavens';
+import { createPile } from './pile';
+import { createPlanets, type PlanetView } from './planets';
 import { createSky } from './sky';
 import { clayey, strokes } from './clay-stuff';
 import { createClouds } from './clouds';
@@ -66,8 +69,8 @@ export interface GlobeOptions {
   onDrag: () => void;
 }
 
-/** How one stop's drop stands: how far down its ball is, from 0 to 1, and whether it is already 2027 there. */
-export interface DropState { progress: number; arrived: boolean }
+/** How one stop's drop stands: how far down its ball is, from 0 to 1, whether it is already 2027 there, and whether it is out at all. */
+export interface DropState { progress: number; arrived: boolean; out: boolean }
 
 export type Look = 'real' | 'clay';
 
@@ -142,6 +145,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
   let herd: ReturnType<typeof createHerd> | null = null;
   let flyers: ReturnType<typeof createSky> | null = null;
+  let planets: ReturnType<typeof createPlanets> | null = null;
+  let above: Heavens | null = null;
+  let cover: PlanetView['cover'] = [];
+  let pile: ReturnType<typeof createPile> | null = null;
   let swimmers: ReturnType<typeof createSea> | null = null;
   let clouds: ReturnType<typeof createClouds> | null = null;
   // Of the drops and landmarks, which move about.
@@ -165,7 +172,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   });
   const ups = stops.map(stop => onGlobe(stop.lat, stop.lon));
   const turns = ups.map(up => new THREE.Quaternion().setFromUnitVectors(UP, up));
-  let states: DropState[] = stops.map(() => ({ progress: 0, arrived: false }));
+  let states: DropState[] = stops.map(() => ({ progress: 0, arrived: false, out: true }));
+  // How far each one is out of the ground, from 0 to 1.
+  const risen: number[] = stops.map(() => -1);
   const steelMast = new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8).translate(0, POLE / 2, 0);
   const clayMast = mast();
   const steel = new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 });
@@ -263,7 +272,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
 
   const pointers = new Map<number, { x: number; y: number }>();
   let travelled = 0;
-  const clampZoom = (value: number) => Math.min(4, Math.max(0.4, value));
+  // `render` holds it to what the look allows.
+  const clampZoom = (value: number) => Math.min(60, Math.max(0.4, value));
   canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -284,8 +294,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (!free) { Object.assign(goal, view); free = true; onDrag(); }
       // The ground follows the finger, whichever way the camera is turned.
       const [across, along] = [Math.cos(view.swing), Math.sin(view.swing)];
-      goal.lon -= (dx * across - dy * along) * view.distance * 0.09;
-      goal.lat = Math.min(80, Math.max(-80, goal.lat + (dy * across + dx * along) * view.distance * 0.09));
+      const pace = Math.min(view.distance, farthest * 1.5) * 0.09;
+      goal.lon -= (dx * across - dy * along) * pace;
+      goal.lat = Math.min(80, Math.max(-80, goal.lat + (dy * across + dx * along) * pace));
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   });
@@ -309,6 +320,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     let best: Stop | null = null;
     let nearest = 20;
     stops.forEach((stop, index) => {
+      if (!states[index]!.out) return;
       // The ball or the foot of its mast.
       for (const point of [pins[index]!.position, ups[index]!.clone().multiplyScalar(standing(stop))]) {
         if (!facing(point)) continue;
@@ -340,6 +352,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     const { ray } = caster;
     const bottom = ray.intersectSphere(ground, new THREE.Vector3());
     let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
+    if (!bottom && planets?.poke(ray, now)) return;
     if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now)) return;
     // The nearest thing standing in the way, or the ground itself.
     let up = bottom?.normalize() ?? null;
@@ -428,6 +441,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       clouds = createClouds(uniforms, still);
       props.add(clouds.group);
       flyers = createSky(1 + CLAY_GROUND, still);
+      planets = createPlanets(still);
+      pile = createPile();
+      props.add(pile.group);
       swimmers = createSea(still);
       props.add(flyers.group, swimmers.group);
       const ranges = createShadows(uniforms, data.peaks.length);
@@ -444,8 +460,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         return model;
       });
       backdrop = createBackdrop();
-      backdrop.mesh.visible = flyers.hung.visible = clayEarth.visible = props.visible = false;
-      camera.add(backdrop.mesh, flyers.hung);
+      backdrop.mesh.visible = planets!.group.visible = clayEarth.visible = props.visible = false;
+      camera.add(backdrop.mesh, planets!.group);
       scene.add(clayEarth, props);
     }).catch(error => { clayLoading = null; throw error; });
     return clayLoading;
@@ -459,7 +475,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     if (clayEarth) clayEarth.visible = clay;
     if (props) props.visible = clay;
     if (backdrop) backdrop.mesh.visible = clay;
-    if (flyers) flyers.hung.visible = clay;
+    if (planets) planets.group.visible = clay;
     if (!clay) bright = false;
     lamp.intensity = clay ? 2.3 : 1.5;
     glow.intensity = clay ? 1.7 : 0.6;
@@ -481,19 +497,23 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   }
 
   /** How big a stop's drop is drawn. They grow as you pull back, so they stay visible from far away. */
-  const grown = () => Math.max(1, view.distance / (look === 'clay' ? 0.8 : 0.55));
+  const grown = () => Math.max(1, Math.min(view.distance, farthest * 1.3) / (look === 'clay' ? 0.8 : 0.55));
   const sizeOf = (stop: Stop) => grown() * (stop === rigStop ? 1 : 0.5);
   const matrix = new THREE.Matrix4();
   const wide = new THREE.Vector3();
   const heading = new THREE.Vector3();
-  function placeDrops() {
+  function placeDrops(delta: number) {
     const signed: THREE.Vector3[] = [];
     stops.forEach((stop, index) => {
       const up = ups[index]!;
       const pin = pins[index]!;
       const art = look === 'clay' ? ballArt[index] ?? null : null;
       const model = look === 'clay' ? clayDrops[index] ?? null : null;
-      const size = sizeOf(stop);
+      const { out } = states[index]!;
+      // They sink into the clay when their time is over, and come up again before the next.
+      risen[index] = risen[index]! < 0 || still || look === 'real' ? Number(out) : THREE.MathUtils.clamp(risen[index]! + (out ? 1 : -1) * delta / 1.6, 0, 1);
+      const share = risen[index]!;
+      const size = Math.max(1e-5, sizeOf(stop) * (share * share * (3 - 2 * share) + 0.35 * Math.sin(share * Math.PI) * share));
       const push = look === 'clay' ? pokes.at(up) : 0;
       const beat = uniforms.dance.value;
       const squash = THREE.MathUtils.clamp(push, -0.6, 1.2) + (look === 'clay' ? beat.x * 0.24 * Math.sin(beat.y + index) : 0);
@@ -511,10 +531,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         shade.set(index * 3 + 2, { up, wide: 0.026 * size, tall: 0, lift: y * size });
       }
       pin.scale.setScalar((look === 'clay' ? 0.011 : 0.009) * size);
-      pin.visible = !art && !model && stop !== rigStop;
+      pin.visible = share > 0 && !art && !model && stop !== rigStop;
       const clayDrop = clayDrops[index];
       if (clayDrop) {
-        clayDrop.visible = Boolean(model);
+        clayDrop.visible = share > 0 && Boolean(model);
         clayDrop.position.copy(pin.position);
         clayDrop.quaternion.copy(turns[index]!);
         // A slow hand-turned pose for the featured clay object, held still for reduced motion.
@@ -525,7 +545,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       heading.copy(camera.position).sub(pin.position).normalize();
       const sprite = ballArt[index];
       if (sprite) {
-        sprite.visible = Boolean(art);
+        sprite.visible = share > 0 && Boolean(art);
         // In front of the mast, far enough that the mast stays behind it when seen from above.
         sprite.position.copy(pin.position).addScaledVector(heading, 0.021 * size);
         sprite.scale.set(0.041 * thick, 0.041 * high, 1);
@@ -533,7 +553,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const sign = signs[index];
       if (!sign) return;
       // Neighbours share one sign.
-      sign.visible = look === 'clay' && arrived && !signed.some(other => other.distanceTo(up) < 0.1 * grown());
+      sign.visible = look === 'clay' && arrived && share > 0.5 && !signed.some(other => other.distanceTo(up) < 0.1 * grown());
       if (!sign.visible) return;
       signed.push(up);
       // On top of the mast, as in Times Square.
@@ -569,6 +589,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       party = on;
       uniforms.dance.value.x = still ? 0 : dancing;
     },
+    /** Clay odds and ends coming down round a place: see `createPile`. */
+    litter(stop: Stop, since: number, over: number, amount: number, left: number) {
+      if (look === 'clay') pile?.update(ups[stops.indexOf(stop)]!, standing(stop) + 0.0005, Math.min(1.8, grown()), since, over, amount, left);
+    },
+    /** How much everything dances when it isn't a party, from 0 to 1. */
+    sway(amount: number) { if (!party) uniforms.dance.value.x = still ? 0 : amount; },
     /** A firework out in the open, somewhere within `spread` (in globe radii) of a place. */
     light(lat: number, lon: number, spread: number) {
       if (still || look !== 'clay' || !cut) return;
@@ -596,6 +622,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
     },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
+    /** Where the Moon and planets are, and what on the page covers the sky, in shares of it. */
+    setSky(next: Heavens, over: PlanetView['cover']) { above = next; cover = over; },
+    /** The planet just poked: its name, and the spot on the screen just above it. */
+    planet() {
+      const found = look === 'clay' && planets?.named(performance.now());
+      return found ? { name: found.name, ...project(found.top) } : null;
+    },
     /** Where every ball is, in the order of `stops`. */
     setDrops(next: DropState[]) { states = next; },
     /** Where to look unless the visitor has dragged away. `distance` null means the whole globe. */
@@ -659,7 +692,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const wantedDistance = Math.min(farthest, Math.max(goal.distance, apart * 1.8));
       // Stop zooming where the surface would start to fall apart, and before the globe gets tiny.
       const closest = look === 'clay' ? 0.3 : 0.34;
-      zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * 1.3 / wantedDistance));
+      zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * (look === 'clay' ? 5.2 : 1.3) / wantedDistance));
       const distance = wantedDistance * zoom;
       view.lat += (goal.lat - view.lat) * ease;
       view.lon += turn * ease;
@@ -690,12 +723,19 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         const daylight = target.dot(uniforms.sun.value);
         if (backdrop) bright = backdrop.update(camera.aspect, daylight);
         swimmers?.update(now, grown(), uniforms.dance.value);
-        flyers?.update({ now, camera, grown: grown(), daylight, dance: uniforms.dance.value });
+        flyers?.update({ now, grown: grown(), dance: uniforms.dance.value });
       }
 
       rig.scale.setScalar(grown());
+      if (rigStop) rig.visible = states[stops.indexOf(rigStop)]!.out;
       camera.updateMatrixWorld();
-      placeDrops();
+      if (look === 'clay') {
+        planets?.update({
+          now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: view.distance, whole: farthest,
+          daylight: target.dot(uniforms.sun.value), dance: uniforms.dance.value, sky: above, cover,
+        });
+      }
+      placeDrops(delta);
       ball.rotation.y += delta * 0.8;
 
       for (let i = bursts.length - 1; i >= 0; i--) {

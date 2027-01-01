@@ -1,5 +1,5 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
-import { PIECES } from './music';
+import { heavens } from './heavens';
 import { createSound } from './sound';
 import { stops, type Stop } from '../../data/balldrop';
 import { createGlobe, type Look } from './globe';
@@ -11,6 +11,10 @@ const DROP = 60_000;
 const CELEBRATE = 75_000;
 const PREVIEW = 10_000;
 const PREVIEW_SHOW = 40_000;
+// Ten minutes after its drop a place goes back to nature, until three hours before the next, or from noon if it is being watched.
+const STAYS = 10 * 60_000;
+const AHEAD = 3 * 3_600_000;
+const WATCHED_AHEAD = 12 * 3_600_000;
 // The party: every ball on the globe takes this long to come down, and then everything dances.
 const PARTY_DROP = 8_000;
 const PARTY = 32_000;
@@ -38,6 +42,7 @@ const clayBanner = find('clay-banner');
 const sign = find('sign');
 const ten = find('ten');
 const label = find('label');
+const planetLabel = find('planet');
 const follow = find<HTMLButtonElement>('follow');
 const stay = find<HTMLButtonElement>('stay');
 const when = find<HTMLSelectElement>('when');
@@ -54,6 +59,7 @@ const settings = find('settings');
 const share = find<HTMLButtonElement>('share');
 const mute = find<HTMLButtonElement>('mute');
 const partyButton = find<HTMLButtonElement>('party');
+const rewatch = find<HTMLButtonElement>('rewatch');
 const nameInput = find<HTMLInputElement>('name');
 
 // `?now=2026-12-31T23:59:30-05:00` rehearses any moment.
@@ -68,11 +74,40 @@ let day = '';
 let chosen: Stop = stops[0]!;
 let favoured: Stop | null = null;
 let previewStarted = 0;
+// Set while a preview is a second look at the New Year of one place, and how many of those there have been.
+let rewatching: Stop | null = null;
+let watched = 0;
 let partyStarted = 0;
 // Whoever the greeting is for, and until when it is being shown to them as they type. It never leaves this browser.
 let who = '';
 let nameShown = 0;
 const times = new Map<string, number | null>();
+// The drop each place is nearest to: the next one, or the last if that was within `STAYS`.
+const rounds = new Map<string, number | null>();
+const newYears = new Map<string, number>();
+const newYear = (stop: Stop) => {
+  if (!newYears.has(stop.id)) newYears.set(stop.id, momentOn('2026-12-31', stop, 'midnight')!);
+  return newYears.get(stop.id)!;
+};
+function round(stop: Stop, now: number) {
+  let time = rounds.get(stop.id);
+  if (time === undefined || (!day && time !== null && now > time + STAYS)) {
+    time = day ? momentOn(day, stop, moment) : nextMoment(now - STAYS, stop, moment);
+    rounds.set(stop.id, time);
+  }
+  return time;
+}
+/** Whether a place has its ball out, or is back to nature. */
+function isOut(stop: Stop, now: number, ahead = AHEAD) {
+  const time = round(stop, now);
+  return time !== null && now <= time + STAYS && time - now < ahead;
+}
+/** The New Year to watch again: the one in view if it has been, or else the latest. */
+function lastNewYear(now: number) {
+  const been = (stop: Stop) => newYear(stop) + CELEBRATE < now;
+  if (mode === 'stay' && been(chosen)) return chosen;
+  return stops.filter(been).sort((a, b) => newYear(b) - newYear(a))[0] ?? null;
+}
 
 for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
 
@@ -94,8 +129,7 @@ function endParty() {
   partyButton.textContent = 'Party';
 }
 
-// No music, no button.
-const sound = PIECES && 'AudioContext' in window ? createSound(page.dataset.base!, showSound) : null;
+const sound = 'AudioContext' in window ? createSound(page.dataset.base!, showSound) : null;
 function showSound() {
   say(mute, sound?.on ? 'Mute' : 'Unmute');
 }
@@ -170,6 +204,8 @@ let shownAlso = '';
 let lastFirework = 0;
 // How much of a fireworks show is on, from 0 to 1, for the sound of it.
 let cheer = 0;
+// Whether the music leaves its melody out, as it does away from a drop.
+let calm = true;
 let nextEcho = 0;
 let lastPlacid = 0;
 let played = '';
@@ -206,7 +242,10 @@ function partyOn() {
   if (!globe) return;
   const sun = subsolarPoint(clock());
   globe.setSun(sun.lat, sun.lon);
-  globe.setDrops(stops.map(() => ({ progress: Math.min(1, since / PARTY_DROP), arrived: landed })));
+  globe.setDrops(stops.map(() => ({ progress: Math.min(1, since / PARTY_DROP), arrived: landed, out: true })));
+  globe.litter(shown(), 0, 1, 0, 0);
+  calm = false;
+  rewatch.hidden = true;
   globe.drop(null, 0);
   // Swaying while the balls come down, and all out once they land.
   globe.setParty(true, landed ? Math.min(1, (PARTY - since) / 1500) : 0.25);
@@ -234,26 +273,30 @@ function update() {
     const group = together(queue[0]!);
     featured = favoured && group.includes(favoured) ? favoured : group[0]!;
   }
-  const time = times.get(featured.id) ?? null;
+  const again = previewStarted ? rewatching : null;
+  if (again) featured = again;
+  const time = again ? newYear(again) : times.get(featured.id) ?? null;
   // A chosen day can already be over.
   const gone = !previewStarted && time !== null && now > time + CELEBRATE;
 
+  const show = again || !previewStarted ? CELEBRATE : PREVIEW_SHOW;
   let remaining = time === null ? Infinity : time - now;
   let length = DROP;
   if (previewStarted) {
     remaining = previewStarted + PREVIEW - performance.now();
     length = PREVIEW;
-    if (remaining < -PREVIEW_SHOW) previewStarted = 0;
+    if (remaining < -show) { previewStarted = 0; rewatching = null; }
   }
   const progress = Math.min(1, Math.max(0, 1 - remaining / length));
   const landed = remaining <= 0 && !gone;
   const dropping = remaining <= length && !gone;
 
-  say(eyebrow, previewStarted ? 'Preview' : gone ? 'Already dropped' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
+  say(eyebrow, again ? 'Once more' : previewStarted ? 'Preview' : gone ? 'Already dropped' : landed ? 'Just dropped' : dropping ? 'Dropping now' : mode === 'follow' ? 'Next drop' : 'Staying in');
   say(title, featured.name);
   say(subtitle, `${featured.region} · ${featured.object}`);
   say(countdown, time === null || gone ? '—' : span(remaining));
   say(local, time === null ? `No ${moment} here ${day ? 'that day' : 'for the next two days'}.`
+    : again ? `It was ${zoneTime(time, featured.zone)} there`
     : gone ? `It dropped ${zoneTime(time, featured.zone)} there. Pick another day.`
     : day && !previewStarted ? `Drops ${zoneTime(time, featured.zone)} there`
     : `${zoneTime(previewStarted ? time : now, featured.zone)} there${previewStarted ? ' at the real drop' : ''}`);
@@ -270,8 +313,14 @@ function update() {
   const last = Math.ceil(remaining / 1000);
   writeClay(ten, dropping && last >= 1 && last <= 10 ? String(last) : '');
 
+  const out = Boolean(previewStarted || day) || mode === 'follow' || isOut(featured, now, WATCHED_AHEAD);
+  label.classList.toggle('away', !out);
+  const near = round(featured, now);
+  calm = !previewStarted && !(near !== null && Math.abs(near - now) < STAYS);
+  rewatch.hidden = (dropping && !gone) || !lastNewYear(now);
+
   // Other stops dropping at the same instant.
-  const others = time === null ? [] : together(featured).filter(stop => stop !== featured);
+  const others = time === null || again || !out ? [] : together(featured).filter(stop => stop !== featured);
   const key = others.map(stop => stop.id).join();
   if (key !== shownAlso) {
     shownAlso = key;
@@ -306,14 +355,16 @@ function update() {
   const isNew = arrivals(now);
   globe.setDrops(stops.map((stop, i) => {
     // The big sign over the page stands in for the featured stop's own.
-    if (stop === featured) return { progress, arrived: isNew[i]! && sign.hidden };
+    if (stop === featured) return { progress, arrived: isNew[i]! && sign.hidden, out };
+    // Looking back, everyone who was there at the time comes out again, and then all who have had their New Year.
+    if (again && newYear(stop) === time) return { progress, arrived: landed, out: true };
+    if (again && isNew[i]) return { progress: 1, arrived: true, out: landed || isOut(stop, now) };
     const left = (times.get(stop.id) ?? Infinity) - now;
     // Where it is already 2027 the ball stays down, until its next drop.
     const waiting = moment === 'midnight' && isNew[i] ? 1 : 0;
-    return { progress: left < DROP ? Math.min(1, 1 - left / DROP) : waiting, arrived: isNew[i]! };
+    return { progress: left < DROP ? Math.min(1, 1 - left / DROP) : waiting, arrived: isNew[i]!, out: isOut(stop, now) };
   }));
   // Close in for the drop, then slowly back to take in the whole show.
-  const show = previewStarted ? PREVIEW_SHOW : CELEBRATE;
   const back = Math.min(1, Math.max(0, (-remaining - 5000) / (show * 0.45)));
   globe.aim(featured, previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
   globe.drop(featured, progress);
@@ -335,15 +386,21 @@ function update() {
       globe.light(featured.lat, featured.lon, 0.07 + 0.13 * back);
       // Everywhere else that has just landed joins in.
       if (!previewStarted && others.length) globe.firework(others[Math.floor(Math.random() * others.length)]);
+      // The second time round it builds, with more and more places joining in.
+      if (again) for (let n = Math.floor(on / 20_000); n >= 0; n--) globe.celebrate(panel.getBoundingClientRect(), stops.filter((_stop, i) => isNew[i]));
     }
   }
+  // The party piles up round the pole, higher each time it is watched again, and everything starts to sway.
+  const left = Math.min(1, (show - on) / 4000);
+  globe.litter(featured, showing ? on : 0, show * 0.75, again ? Math.min(1, 0.4 + 0.2 * watched) : 0.3, left);
+  globe.sway(again && showing ? Math.min(1, Math.max(0, (on - 8000) / 35_000)) * 0.8 * left : 0);
   // Nothing is drawn while the page is out of sight, so none pile up for later.
   if (document.hidden) return;
   // Now and then one or two more go up somewhere that has had its midnight.
   if (performance.now() > nextEcho) {
     if (nextEcho) {
-      const celebrated = stops.filter((_stop, i) => isNew[i]);
-      for (let n = Math.random() < 0.4 ? 2 : 1; n > 0; n--) globe.celebrate(panel.getBoundingClientRect(), celebrated);
+      const celebrated = stops.filter((stop, i) => isNew[i] && isOut(stop, now));
+      if (celebrated.length) for (let n = Math.random() < 0.4 ? 2 : 1; n > 0; n--) globe.celebrate(panel.getBoundingClientRect(), celebrated);
     }
     nextEcho = performance.now() + 4000 + Math.random() * 5000;
   }
@@ -357,18 +414,39 @@ function update() {
 /** The featured stop as of the latest update, for the floating label. */
 const shown = () => stops.find(stop => stop.id === where.value)!;
 
+let skyAt = 0;
+/** Works the sky out afresh now and then, and measures what is laid over it. */
+function lookUp() {
+  if (!globe || performance.now() - skyAt < 500) return;
+  skyAt = performance.now();
+  const box = canvas.getBoundingClientRect();
+  // The big 2027 as well, so that it never hides one.
+  const over = [page.querySelector<HTMLElement>('header')!, panel, sign].filter(part => part.offsetWidth).map(part => {
+    const { left, top, right, bottom } = part.getBoundingClientRect();
+    return [(left - box.left) / box.width, (top - box.top) / box.height, (right - box.left) / box.width, (bottom - box.top) / box.height] as const;
+  });
+  globe.setSky(heavens(clock()), over);
+}
+
 function frame() {
   if (globe) {
+    lookUp();
     const narrow = window.innerWidth <= 720;
     globe.render(narrow ? panel.offsetHeight : 0);
     page.style.setProperty('--panel', `${narrow ? panel.offsetHeight : 0}px`);
     page.classList.toggle('bright', globe.bright);
     const stop = shown();
     const at = globe.labelAt(stop);
-    label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted);
+    label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted) || label.classList.contains('away');
     if (at) {
       say(label, stop.name);
       label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+    }
+    const planet = globe.planet();
+    planetLabel.hidden = !planet;
+    if (planet) {
+      say(planetLabel, planet.name);
+      planetLabel.style.transform = `translate(${planet.x}px, ${Math.max(planet.y, 40)}px) translate(-50%, -100%)`;
     }
   }
   update();
@@ -386,6 +464,7 @@ function setMoment() {
   previewStarted = 0;
   endParty();
   times.clear();
+  rounds.clear();
   update();
 }
 when.addEventListener('change', setMoment);
@@ -400,6 +479,7 @@ function setDay() {
   previewStarted = 0;
   endParty();
   times.clear();
+  rounds.clear();
   update();
 }
 days.addEventListener('change', setDay);
@@ -446,7 +526,7 @@ if (sound) {
     if (quiet) tune?.pause();
     try { if (quiet) localStorage.setItem('balldrop-muted', '1'); else localStorage.removeItem('balldrop-muted'); } catch { /* Remembering it is optional. */ }
   });
-  setInterval(() => sound.update(globe?.near(PLACID.lat, PLACID.lon) ?? 0, cheer), 250);
+  setInterval(() => sound.update(globe?.near(PLACID.lat, PLACID.lon) ?? 0, cheer, calm), 250);
   showSound();
 }
 function setName(typed: string) {
@@ -483,7 +563,15 @@ clay.addEventListener('click', () => setLook('clay'));
 let remembered: string | null = null;
 try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage may be blocked. */ }
 setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 'real' ? 'real' : 'clay', false);
-preview.addEventListener('click', () => { endParty(); previewStarted = performance.now(); globe?.recenter(); update(); });
+function replay(stop: Stop | null) {
+  endParty();
+  rewatching = stop;
+  previewStarted = performance.now();
+  globe?.recenter();
+  update();
+}
+preview.addEventListener('click', () => replay(null));
+rewatch.addEventListener('click', () => { watched++; replay(lastNewYear(clock())); });
 recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
 page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
 
