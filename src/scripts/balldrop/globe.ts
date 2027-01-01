@@ -8,6 +8,7 @@ import { createSea } from './sea';
 import type { Heavens } from './heavens';
 import type { Hour } from './weather';
 import type { Eruption } from './eruptions';
+import { createCats } from './cats';
 import { createFriends } from './friends';
 import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
@@ -73,6 +74,8 @@ export interface GlobeOptions {
   onDrag: () => void;
   /** One of the tiny friends was tapped. */
   onFriend: (index: number) => void;
+  /** One of the cats was petted. */
+  onCat: () => void;
 }
 
 /** How one stop's drop stands: how far down its ball is, from 0 to 1, whether it is already 2027 there, and whether it is out at all. */
@@ -80,7 +83,7 @@ export interface DropState { progress: number; arrived: boolean; out: boolean }
 
 export type Look = 'real' | 'clay';
 
-export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: GlobeOptions) {
+export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onCat }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x02040a);
@@ -166,6 +169,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
   let volcanoes: ReturnType<typeof createVolcanoes> | null = null;
   let eruptions: Eruption[] = [];
   let friends: ReturnType<typeof createFriends> | null = null;
+  let cats: ReturnType<typeof createCats> | null = null;
   // Of the drops and landmarks, which move about.
   let shade: ReturnType<typeof createShadows> | null = null;
   let peaks: Caster[] = [];
@@ -368,6 +372,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
     const bottom = ray.intersectSphere(ground, new THREE.Vector3());
     let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
     if (!bottom && planets?.poke(ray, now)) return;
+    if (cats?.poke(ray, limit + 0.03, now) != null) { onCat(); return; }
     const friend = friends?.poke(ray, limit + 0.03, now);
     if (friend != null) { onFriend(friend); return; }
     if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now) || volcanoes?.poke(ray, limit + 0.05, now)) return;
@@ -453,7 +458,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
       landmarks = createClayLandmarks(onGlobe);
       props.add(landmarks.group);
       // They keep off the round base of every drop, 0.0215 across at full size.
-      herd = createHerd(onGlobe, data.pasture, stops.map((stop, index) => ({ up: ups[index]!, round: () => 0.0215 * sizeOf(stop) })), still);
+      const bases = stops.map((stop, index) => ({ up: ups[index]!, round: () => 0.0215 * sizeOf(stop) }));
+      herd = createHerd(onGlobe, data.pasture, bases, still);
       props.add(herd.group);
       clouds = createClouds(uniforms, still);
       props.add(clouds.group);
@@ -470,6 +476,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
       props.add(volcanoes.group);
       friends = createFriends(onGlobe, ground, still);
       props.add(friends.group);
+      cats = createCats(onGlobe, ground, bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })), still);
+      props.add(cats.group);
       flyers = createSky(1 + CLAY_GROUND, still);
       planets = createPlanets(still);
       pile = createPile();
@@ -482,7 +490,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
       const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
       data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
       // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length);
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length);
       props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
@@ -591,7 +599,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends && cats) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -659,6 +667,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
     },
     /** Where the Moon and planets are, and what on the page covers the sky, in shares of it. */
     setSky(next: Heavens, over: PlanetView['cover']) { above = next; cover = over; },
+    /** Where the cats have got to. */
+    cats() { return look === 'clay' ? cats?.where() ?? null : null; },
     /** The tiny friends: see friends.ts. */
     settle(index: number, asleep: boolean) { friends?.settle(index, asleep); },
     breathe(index: number, full: number) { friends?.breathe(index, full); },
@@ -743,7 +753,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
       const apart = onGlobe(view.lat, view.lon).angleTo(onGlobe(goal.lat, goal.lon));
       const wantedDistance = Math.min(farthest, Math.max(goal.distance, apart * 1.8));
       // Stop zooming where the surface would start to fall apart, and before the globe gets tiny.
-      const closest = look === 'clay' ? 0.3 : 0.34;
+      // The cats are worth a closer look.
+      const closest = Math.min(goal.distance, look === 'clay' ? 0.3 : 0.34);
       zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * (look === 'clay' ? 5.2 : 1.3) / wantedDistance));
       const distance = wantedDistance * zoom;
       view.lat += (goal.lat - view.lat) * ease;
@@ -772,6 +783,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: G
         landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
+        cats?.update(now, delta, camera.position, grown(), uniforms.dance.value);
         friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
         volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
         const daylight = target.dot(uniforms.sun.value);

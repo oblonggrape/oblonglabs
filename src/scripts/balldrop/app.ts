@@ -131,6 +131,7 @@ function lastNewYear(now: number) {
 for (const stop of [...stops].sort((a, b) => a.name.localeCompare(b.name))) where.add(new Option(`${stop.name}, ${stop.region}`, stop.id));
 
 function choose(stop: Stop) {
+  petting = false;
   mode = 'stay';
   chosen = stop;
   previewStarted = 0;
@@ -155,13 +156,20 @@ function showSound() {
 let globe: ReturnType<typeof createGlobe> | null = null;
 // Whoever of the tiny friends the visitor is with.
 let visiting: { lat: number; lon: number } | null = null;
+// Or keeping up with the cats, after petting one.
+let petting = false;
 const talk = createTalk(page, () => globe, friend => {
-  if (friend) globe?.recenter();
+  if (friend) { petting = false; globe?.recenter(); }
   visiting = friend;
 });
 
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); } });
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
+    if (!page.classList.contains('exploring') || partyStarted || previewStarted || petting) return;
+    if (talk.talking) talk.close();
+    petting = true;
+    globe?.recenter();
+  } });
   globe.ready.catch(() => { find('problem').textContent = 'The globe imagery did not load. Reload the page to try again.'; });
 } catch {
   find('problem').textContent = 'This browser cannot draw the 3D globe, but the countdown still works.';
@@ -425,7 +433,9 @@ function update() {
   globe.wander(exploring);
   // Close in for the drop, then slowly back to take in the whole show.
   const back = Math.min(1, Math.max(0, (-remaining - 5000) / (show * 0.45)));
+  const cats = petting ? globe.cats() : null;
   if (visiting) globe.aim(visiting, 0.4);
+  else if (cats) globe.aim(cats, 0.19);
   else globe.aim(featured, exploring && mode === 'follow' ? 1.5 : previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
   globe.drop(featured, progress);
   // The tune plays once, and only for the place in view.
@@ -520,7 +530,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-follow.addEventListener('click', () => { mode = 'follow'; favoured = null; previewStarted = 0; endParty(); globe?.recenter(); update(); });
+follow.addEventListener('click', () => { petting = false; mode = 'follow'; favoured = null; previewStarted = 0; endParty(); globe?.recenter(); update(); });
 stay.addEventListener('click', () => choose(shown()));
 where.addEventListener('change', () => choose(stops.find(stop => stop.id === where.value)!));
 function setMoment() {
@@ -615,6 +625,7 @@ try { nameInput.value = localStorage.getItem('balldrop-name') ?? ''; } catch { /
 setName(nameInput.value);
 partyButton.addEventListener('click', () => {
   if (talk.talking) talk.close();
+  petting = false;
   if (partyStarted) endParty();
   else {
     previewStarted = 0;
@@ -633,6 +644,7 @@ try { remembered = localStorage.getItem('balldrop-look'); } catch { /* Storage m
 setLook((new URLSearchParams(location.search).get('look') ?? remembered) === 'real' ? 'real' : 'clay', false);
 function replay(stop: Stop | null) {
   if (talk.talking) talk.close();
+  petting = false;
   endParty();
   rewatching = stop;
   previewStarted = performance.now();
@@ -646,8 +658,8 @@ rewatch.addEventListener('click', () => {
   replay(lastNewYear(clock()));
 });
 memento.addEventListener('click', () => { watched++; replay(home); });
-recenter.addEventListener('click', () => { globe?.recenter(); recenter.hidden = true; });
-page.addEventListener('click', () => { recenter.hidden = !globe?.free; });
+recenter.addEventListener('click', () => { petting = false; globe?.recenter(); recenter.hidden = true; });
+page.addEventListener('click', () => { recenter.hidden = !globe?.free && !petting; });
 
 // A shared link picks up where it was sent from.
 const link = new URLSearchParams(location.search);
