@@ -4,6 +4,8 @@ import { handmade, handmadeFragment } from './clay-handmade';
 import { createClayDrop } from './clay-drops';
 import { createClayLandmarks } from './clay-landmarks';
 import { createHerd } from './herd';
+import { createSea } from './sea';
+import { createSky } from './sky';
 import { clayey, strokes } from './clay-stuff';
 import { createClouds } from './clouds';
 import { createPokes } from './pokes';
@@ -141,6 +143,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
   let props: THREE.Group | null = null;
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
   let herd: ReturnType<typeof createHerd> | null = null;
+  let flyers: ReturnType<typeof createSky> | null = null;
+  let swimmers: ReturnType<typeof createSea> | null = null;
   let clouds: ReturnType<typeof createClouds> | null = null;
   // Of the drops and landmarks, which move about.
   let shade: ReturnType<typeof createShadows> | null = null;
@@ -339,7 +343,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
     const { ray } = caster;
     const bottom = ray.intersectSphere(ground, new THREE.Vector3());
     let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
-    if (clouds?.poke(ray, limit, now)) return;
+    if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now)) return;
     // The nearest thing standing in the way, or the ground itself.
     let up = bottom?.normalize() ?? null;
     let reach = wide;
@@ -426,13 +430,16 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
       props.add(herd.group);
       clouds = createClouds(uniforms, still);
       props.add(clouds.group);
+      flyers = createSky(1 + CLAY_GROUND, still);
+      swimmers = createSea(still);
+      props.add(flyers.group, swimmers.group);
       const ranges = createShadows(uniforms, data.peaks.length);
       peaks = data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.019 * size, tall: 0.024 * size }));
       peaks.forEach((peak, i) => ranges.set(i, peak));
       const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
       data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
       // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length);
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length);
       props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
@@ -440,8 +447,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
         return model;
       });
       backdrop = createBackdrop();
-      backdrop.mesh.visible = clayEarth.visible = props.visible = false;
-      camera.add(backdrop.mesh);
+      backdrop.mesh.visible = flyers.hung.visible = clayEarth.visible = props.visible = false;
+      camera.add(backdrop.mesh, flyers.hung);
       scene.add(clayEarth, props);
     }).catch(error => { clayLoading = null; throw error; });
     return clayLoading;
@@ -455,6 +462,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
     if (clayEarth) clayEarth.visible = clay;
     if (props) props.visible = clay;
     if (backdrop) backdrop.mesh.visible = clay;
+    if (flyers) flyers.hung.visible = clay;
     if (!clay) bright = false;
     lamp.intensity = clay ? 2.3 : 1.5;
     glow.intensity = clay ? 1.7 : 0.6;
@@ -536,7 +544,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay' && landmarks && herd) [...landmarks.casters, ...herd.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (look === 'clay' && landmarks && herd && flyers) [...landmarks.casters, ...herd.casters, ...flyers.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -678,7 +686,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onPop }: Glob
         landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         clouds?.update(now, camera.position, target, uniforms.dance.value);
-        if (backdrop) bright = backdrop.update(camera.aspect, target.dot(uniforms.sun.value));
+        const daylight = target.dot(uniforms.sun.value);
+        if (backdrop) bright = backdrop.update(camera.aspect, daylight);
+        const watched = rigStop ? ups[stops.indexOf(rigStop)]! : target;
+        swimmers?.update(now, grown(), uniforms.dance.value);
+        flyers?.update({ now, delta, camera, watched, ahead, grown: grown(), daylight, dance: uniforms.dance.value });
       }
 
       rig.scale.setScalar(grown());

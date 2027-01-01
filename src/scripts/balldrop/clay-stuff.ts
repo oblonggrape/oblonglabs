@@ -1,6 +1,6 @@
 // One clay finish for everything modelled by hand: landmarks, drops and their bases.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /** The pale clay picture every model is worked from. The globe fills it in once it has loaded. */
@@ -117,4 +117,38 @@ export function pyramid(radius: number, tall: number) {
     position.setXYZ(i, Math.sin(angle) * r, (up - 0.02 * up * up) * tall, Math.cos(angle) * r);
   }
   return geometry;
+}
+
+// ---- Little models made of several colours ----
+
+/** One colour all over, ready to be merged with others. */
+export function tinted(geometry: THREE.BufferGeometry, color: number) {
+  const { r, g, b } = new THREE.Color(color);
+  const count = geometry.getAttribute('position').count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
+}
+export const soft = (geometry: THREE.BufferGeometry, color: number, amount = 0.016) => tinted(kneaded(geometry, amount, 1.3), color);
+
+/** A ball pressed out of shape. */
+export function lump(x: number, y: number, z: number, wide: number, tall: number, long: number) {
+  const ball = new THREE.SphereGeometry(1, 20, 14);
+  ball.scale(wide, tall, long);
+  return ball.translate(x, y, z);
+}
+
+/** Several pieces pressed into one. */
+export function merged(parts: THREE.BufferGeometry[]) {
+  const whole = mergeGeometries(parts, false)!;
+  parts.forEach(part => part.dispose());
+  return whole;
+}
+
+/** The clay that wears the colours painted on a model. */
+export function paintedClay(grain = 0.3, deep = 0.12) {
+  const material = clay(0xffffff, grain, deep);
+  material.vertexColors = true;
+  return material;
 }

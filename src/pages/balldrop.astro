@@ -159,6 +159,17 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   .modes button[aria-pressed="true"] {background:#fff;color:#02040a;font-weight:600;}
   button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {outline:3px solid #fbc02d;outline-offset:2px;}
   .credit {margin-top:12px;font-size:10px;color:#7c879c;}
+  /* With the settings folded away the box goes too, and the countdown floats over the scene. The globe can be turned through it. */
+  main.folded .panel {border-color:transparent;background:none;backdrop-filter:none;overflow:visible;pointer-events:none;text-shadow:0 0 3px rgb(8 12 44 / .85),0 1px 8px rgb(8 12 44 / .8);}
+  main.folded .panel button,main.folded .panel a,main.folded .also {pointer-events:auto;}
+  main.folded .panel .numbers {filter:drop-shadow(0 0 2px rgb(10 14 50 / .55)) drop-shadow(0 4px 9px rgb(10 14 50 / .6));}
+  main.folded h2 {font-weight:600;}
+  main.folded :is(.subtitle,.local,.also,.credit) {color:#fff;font-weight:600;}
+  main.folded .upcoming {display:none;}
+  main.folded .panel button:not([data-party]) {border-color:rgb(255 255 255 / .4);background:rgb(8 12 36 / .72);text-shadow:none;}
+  main.folded .panel [data-party] {text-shadow:none;}
+  main.folded.bright .panel {color:#1d2547;text-shadow:0 0 4px #fff,0 0 12px #fff,0 0 18px #fff;}
+  main.folded.bright :is(.eyebrow,.subtitle,.local,.also,.credit) {color:#1d2547;}
   @media(max-width:720px) {
     header {left:8px;}
     .logo-symbol {width:46px;height:46px;}

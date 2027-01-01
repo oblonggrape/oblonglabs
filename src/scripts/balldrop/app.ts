@@ -389,6 +389,7 @@ dayInput.addEventListener('change', setDay);
 function showSettings(open: boolean) {
   settings.hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
+  page.classList.toggle('folded', !open);
 }
 toggle.addEventListener('click', () => showSettings(settings.hidden));
 showSettings(window.innerWidth > 720);

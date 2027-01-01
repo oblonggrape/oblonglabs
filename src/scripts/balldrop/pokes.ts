@@ -15,6 +15,23 @@ export function spring(seconds: number, still = false) {
   return Math.exp(-2.7 * after) * Math.cos(10 * after) * (1 - THREE.MathUtils.smoothstep(seconds, 1.8, SETTLED));
 }
 
+/** Something off the ground that can be poked: where it is, how far from there counts as touching it, and when it last was. */
+export interface Loose { at: THREE.Vector3; reach: number; poked: number }
+const towards = new THREE.Vector3();
+
+/** Pokes the nearest of `things` on the line of sight, if one is closer than `limit`. */
+export function prod(things: Loose[], ray: THREE.Ray, limit: number, now: number) {
+  let hit: Loose | null = null;
+  for (const thing of things) {
+    const along = towards.copy(thing.at).sub(ray.origin).dot(ray.direction);
+    if (along <= 0 || along >= limit || ray.distanceToPoint(thing.at) > thing.reach) continue;
+    limit = along;
+    hit = thing;
+  }
+  if (hit) hit.poked = now;
+  return Boolean(hit);
+}
+
 export function createPokes(shared: Shared, still: boolean) {
   const started = shared.pokes.value.map(() => -Infinity);
   let next = 0;
