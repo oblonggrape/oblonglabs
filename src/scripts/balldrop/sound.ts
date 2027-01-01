@@ -41,10 +41,10 @@ export function createSound(base: string, onChange: () => void) {
       else wake();
       onChange();
     },
-    /** From 0 to 1, `near` is how close you are to the Adirondacks and `cheer` how much of a fireworks show is on. `calm` leaves the melody out. */
-    update(near: number, cheer: number, calm: boolean) {
+    /** From 0 to 1, `near` is how close you are to the Adirondacks and `cheer` how much of a fireworks show is on. */
+    update(near: number, cheer: number) {
       if (muted || context.state !== 'running') return;
-      music?.update(near, calm);
+      music?.update(near);
       booms?.update(cheer);
     },
   };

@@ -30,6 +30,17 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
       </header>
       <div class="label" data-label hidden></div>
       <div class="label" data-planet hidden></div>
+      <button type="button" class="memento" data-memento aria-label="Watch the New Year's drop again" hidden>
+        {[0, 1, 2, 3].map(n => <img src={withBase(`/balldrop/2027-${n}.webp`)} width="577" height="233" alt="" />)}
+      </button>
+      <button type="button" class="bubble ask" data-ask hidden>Trouble sleeping?</button>
+      <div class="bubble talk" data-talk role="group" aria-label="A tiny clay friend" hidden>
+        <button type="button" class="close" data-talk-close aria-label="Close">×</button>
+        <p class="words"><span data-talk-words aria-live="polite"></span> <b data-talk-count aria-hidden="true"></b></p>
+        <div class="bar" data-talk-bar aria-hidden="true" hidden></div>
+        <p class="note" data-talk-note></p>
+        <div class="choices" data-talk-buttons></div>
+      </div>
       <p class="banner" data-banner aria-live="polite"></p>
       <div class="news" aria-hidden="true">
         <div class="sign" data-sign hidden>
@@ -92,7 +103,7 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
           </div>
           <button type="button" data-preview>Preview a drop</button>
         </div>
-        <p class="credit">Imagery: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a></p>
+        <p class="credit">Imagery: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. Clouds: <a href="https://nowcoast.noaa.gov/">NOAA satellites</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span></p>
       </section>
     </main>
     <script>import '../scripts/balldrop/app';</script>
@@ -104,7 +115,7 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   html,body {margin:0;height:100%;overflow:hidden;background:#02040a;color:#fff;font-family:Arial,Helvetica,sans-serif;color-scheme:dark;}
   [hidden] {display:none !important;}
   main {position:fixed;inset:0;}
-  canvas {display:block;width:100%;height:100%;touch-action:none;cursor:grab;opacity:0;transition:opacity .4s;}
+  canvas {display:block;width:100%;height:100%;touch-action:none;cursor:grab;opacity:0;transition:opacity .4s,filter 2.5s;}
   canvas.ready {opacity:1;}
   canvas:active {cursor:grabbing;}
   h1,h2,p {margin:0;}
@@ -118,6 +129,32 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   /* Dark lettering over the pale clay backdrop. */
   main.bright header {color:#1d2547;text-shadow:0 0 4px #fff,0 0 12px #fff,0 0 18px #fff;}
   main.bright .banner {color:#1d2547;text-shadow:0 1px 14px #fff;}
+  /* What the tiny friends say, on a patted-flat piece of pale clay. */
+  .bubble {position:absolute;top:0;left:0;border:0;border-radius:20px 22px 19px 23px;background:#fbf3e4;color:#2b2540;box-shadow:inset 0 2px 1px rgb(255 255 255 / .9),inset 0 -5px 7px rgb(120 90 70 / .2),0 7px 18px rgb(8 12 44 / .38);}
+  .bubble[hidden],.bubble.away {display:none;}
+  .bubble::after {content:'';position:absolute;bottom:-7px;left:calc(50% + var(--tail, 0px));width:17px;height:17px;margin-left:-8px;border-radius:3px 3px 7px;background:#f3e8d6;transform:rotate(45deg);z-index:-1;}
+  .ask {padding:8px 13px;font-size:14px;font-weight:600;cursor:pointer;animation:ask .5s cubic-bezier(.3,1.7,.5,1);}
+  @keyframes ask {from {opacity:0;scale:.6;}}
+  .talk {box-sizing:border-box;width:min(310px, calc(100vw - 24px));padding:18px 18px 16px;}
+  .talk .words {min-height:2.7em;margin:0;padding-right:18px;font-size:18px;font-weight:600;line-height:1.35;text-wrap:balance;}
+  .talk .words b {margin-left:2px;color:#c2452f;font-variant-numeric:tabular-nums;}
+  .talk .note {margin:6px 0 0;color:#5c5470;font-size:13px;line-height:1.4;}
+  .talk .note:empty {display:none;}
+  .talk .bar {height:8px;margin-top:12px;border-radius:5px;background:rgb(43 37 64 / .13);overflow:hidden;}
+  .talk .bar::after {content:'';display:block;height:100%;border-radius:5px;background:#3a8bea;transform-origin:left;transform:scaleX(var(--done, 0));}
+  .talk .choices {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  .talk .choices:empty {display:none;}
+  .talk .choices button {min-height:40px;padding:8px 15px;border:0;border-radius:14px 16px 13px 17px;background:#e6d8c2;color:#2b2540;font-size:15px;font-weight:600;box-shadow:inset 0 2px 1px rgb(255 255 255 / .55),inset 0 -3px 4px rgb(90 60 50 / .2);cursor:pointer;}
+  .talk .choices button:first-child {background:#f6b92b;}
+  .talk .close {position:absolute;top:4px;right:4px;width:40px;height:40px;padding:0;border:0;background:none;color:#5c5470;font-size:22px;line-height:1;cursor:pointer;}
+  /* The world dims while you settle down. */
+  main.hush canvas {filter:brightness(.66) saturate(.92);}
+  .memento {position:absolute;top:0;left:0;display:grid;padding:10px 8px 4px;border:0;background:none;cursor:pointer;}
+  .memento[hidden] {display:none;}
+  .memento img {grid-area:1/1;width:46px;height:auto;filter:drop-shadow(0 2px 3px rgb(10 14 50 / .55));transition:transform .2s;}
+  .memento:is(:hover,:focus-visible) img {transform:scale(1.25);}
+  /* Nothing of New Year's in the panel once it is over. */
+  main.exploring.exploring.exploring :is(.numbers,.countdown,.subtitle,.eyebrow,.also,.upcoming,[data-follow],[data-stay]) {display:none;}
   .label {position:absolute;top:0;left:0;padding:4px 9px;border-radius:3px;background:rgb(2 4 10 / .75);font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none;}
   .banner {position:absolute;top:15%;left:388px;right:24px;text-align:center;text-wrap:balance;font-size:clamp(34px,5vw,88px);font-weight:600;letter-spacing:-.05em;line-height:1.05;text-shadow:0 2px 24px #000;pointer-events:none;}
   /* Clay letters: one pale sheet, coloured and cut to shape by each letter. */

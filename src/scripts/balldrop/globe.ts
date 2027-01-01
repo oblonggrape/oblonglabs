@@ -6,6 +6,10 @@ import { createClayLandmarks } from './clay-landmarks';
 import { createHerd } from './herd';
 import { createSea } from './sea';
 import type { Heavens } from './heavens';
+import type { Hour } from './weather';
+import type { Eruption } from './eruptions';
+import { createFriends } from './friends';
+import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
 import { createPlanets, type PlanetView } from './planets';
 import { createSky } from './sky';
@@ -67,6 +71,8 @@ export interface GlobeOptions {
   stops: Stop[];
   onPick: (stop: Stop) => void;
   onDrag: () => void;
+  /** One of the tiny friends was tapped. */
+  onFriend: (index: number) => void;
 }
 
 /** How one stop's drop stands: how far down its ball is, from 0 to 1, whether it is already 2027 there, and whether it is out at all. */
@@ -74,7 +80,7 @@ export interface DropState { progress: number; arrived: boolean; out: boolean }
 
 export type Look = 'real' | 'clay';
 
-export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOptions) {
+export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x02040a);
@@ -91,6 +97,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
     sandClay: { value: new THREE.Texture() }, glacialClay: { value: new THREE.Texture() },
+    // See `overhead` in clay.ts.
+    skyA: { value: new THREE.Texture() }, skyB: { value: new THREE.Texture() }, skyBetween: { value: 0 }, gathered: { value: 0 },
+    eye: { value: new THREE.Vector3(3, 0, 0) }, subject: { value: new THREE.Vector3(1, 0, 0) }, clearing: { value: new THREE.Vector2(0.1, 0.2) },
     key: { value: new THREE.Vector3(0, 0, 1) }, boil: { value: new THREE.Vector3() },
     // See `groundMesh` in clay.ts.
     facing: { value: new THREE.Matrix3() }, reach: { value: 1 },
@@ -151,6 +160,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   let pile: ReturnType<typeof createPile> | null = null;
   let swimmers: ReturnType<typeof createSea> | null = null;
   let clouds: ReturnType<typeof createClouds> | null = null;
+  // The last few hours of real clouds, or null if they are not coming.
+  let weather: Hour[] | null | undefined;
+  let wandering = false;
+  let volcanoes: ReturnType<typeof createVolcanoes> | null = null;
+  let eruptions: Eruption[] = [];
+  let friends: ReturnType<typeof createFriends> | null = null;
   // Of the drops and landmarks, which move about.
   let shade: ReturnType<typeof createShadows> | null = null;
   let peaks: Caster[] = [];
@@ -353,7 +368,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
     const bottom = ray.intersectSphere(ground, new THREE.Vector3());
     let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
     if (!bottom && planets?.poke(ray, now)) return;
-    if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now)) return;
+    const friend = friends?.poke(ray, limit + 0.03, now);
+    if (friend != null) { onFriend(friend); return; }
+    if (flyers?.poke(ray, limit, now) || swimmers?.poke(ray, limit, now) || clouds?.poke(ray, limit, now) || volcanoes?.poke(ray, limit + 0.05, now)) return;
     // The nearest thing standing in the way, or the ground itself.
     let up = bottom?.normalize() ?? null;
     let reach = wide;
@@ -440,6 +457,19 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       props.add(herd.group);
       clouds = createClouds(uniforms, still);
       props.add(clouds.group);
+      if (weather) clouds.setWeather(weather); else if (weather === null) clouds.makeUp();
+      // How high the clay stands at a place, read off the map of it.
+      const reading = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+      const map = shape!.image as HTMLImageElement;
+      const ground = (lat: number, lon: number) => {
+        reading.drawImage(map, (lon + 180) / 360 * map.width - 2, (90 - lat) / 180 * map.height - 2, 4, 4, 0, 0, 1, 1);
+        return reading.getImageData(0, 0, 1, 1).data[0]! / 255 * 0.032 - 0.006;
+      };
+      volcanoes = createVolcanoes(onGlobe, ground, ups, still);
+      volcanoes.setEruptions(eruptions);
+      props.add(volcanoes.group);
+      friends = createFriends(onGlobe, ground, still);
+      props.add(friends.group);
       flyers = createSky(1 + CLAY_GROUND, still);
       planets = createPlanets(still);
       pile = createPile();
@@ -452,7 +482,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
       data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
       // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length);
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length);
       props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
@@ -561,7 +591,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay' && landmarks && herd && flyers) [...landmarks.casters, ...herd.casters, ...flyers.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -622,17 +652,32 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
     },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
+    /** The satellites' last few hours of clouds, the oldest first, or null if there is no word from them. */
+    setWeather(hours: Hour[] | null) {
+      weather = hours;
+      if (hours) clouds?.setWeather(hours); else clouds?.makeUp();
+    },
     /** Where the Moon and planets are, and what on the page covers the sky, in shares of it. */
     setSky(next: Heavens, over: PlanetView['cover']) { above = next; cover = over; },
-    /** The planet just poked: its name, and the spot on the screen just above it. */
-    planet() {
-      const found = look === 'clay' && planets?.named(performance.now());
+    /** The tiny friends: see friends.ts. */
+    settle(index: number, asleep: boolean) { friends?.settle(index, asleep); },
+    breathe(index: number, full: number) { friends?.breathe(index, full); },
+    /** Just above a friend's head on the screen, or null when it is round the back, or the clay world isn't up. */
+    friendAt(index: number, up: { lat: number; lon: number }) {
+      return look === 'clay' && friends && facing(onGlobe(up.lat, up.lon)) ? { ...project(friends.above(index)), asleep: friends.asleep(index) } : null;
+    },
+    /** Volcanoes that are active today. */
+    setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
+    /** The planet or volcano just poked: its name, and the spot on the screen just above it. */
+    named() {
+      const now = performance.now();
+      const found = look === 'clay' && (volcanoes?.named(now) ?? planets?.named(now));
       return found ? { name: found.name, ...project(found.top) } : null;
     },
     /** Where every ball is, in the order of `stops`. */
     setDrops(next: DropState[]) { states = next; },
     /** Where to look unless the visitor has dragged away. `distance` null means the whole globe. */
-    aim(stop: Stop, distance: number | null) {
+    aim(stop: Pick<Stop, 'lat' | 'lon' | 'looking'>, distance: number | null) {
       if (!free) { goal.lat = stop.lat; goal.lon = stop.lon; goal.swing = (stop.looking ?? 0) * RAD; }
       goal.distance = distance ?? farthest;
     },
@@ -660,6 +705,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       const y = POLE - (POLE - 0.016) * progress;
       ball.position.y = y;
       picture.position.y = y;
+    },
+    /** Nobody is waiting for a drop, so the clouds can close over the middle of the view. */
+    wander(free: boolean) { wandering = free; },
+    /** Where the ground at a stop is on the screen, or null when it is round the back. */
+    spotAt(stop: Stop) {
+      const foot = onGlobe(stop.lat, stop.lon, standing(stop));
+      return facing(onGlobe(stop.lat, stop.lon)) ? project(foot) : null;
     },
     /** Screen position just above the pole, or null when the stop is round the back. */
     labelAt(stop: Stop) {
@@ -719,7 +771,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
         landmarks?.update(grown());
         landmarks?.pose(pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
         herd?.update(now, delta, grown(), pokes.at, uniforms.pokeDeep.value, uniforms.dance.value);
-        clouds?.update(now, camera.position, target, uniforms.dance.value);
+        clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
+        friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
+        volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
         const daylight = target.dot(uniforms.sun.value);
         if (backdrop) bright = backdrop.update(camera.aspect, daylight);
         swimmers?.update(now, grown(), uniforms.dance.value);

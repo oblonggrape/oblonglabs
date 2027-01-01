@@ -41,6 +41,22 @@ export const poking = `
     return sum;
   }`;
 
+// The real clouds overhead, as `weather.ts` reads them: two hours and how far it is from one to the other. They part
+// where they would come between you and the place you are looking at, and `gathered` runs from 0 to 1 as they first form.
+export const CLOUD_BASE = 0.034;
+export const overhead = `
+  uniform sampler2D skyA; uniform sampler2D skyB; uniform float skyBetween; uniform float gathered;
+  uniform vec3 eye; uniform vec3 subject; uniform vec2 clearing;
+  const float CUT = 0.3;
+  vec2 cloudAt(vec3 dir, float lod) {
+    vec2 uv = uvOf(dir);
+    vec2 sky = mix(textureLod(skyA, uv, lod).rg, textureLod(skyB, uv, lod).rg, skyBetween);
+    vec3 point = dir * 1.045;
+    vec3 along = subject - eye;
+    float parted = smoothstep(clearing.x, clearing.y, distance(point, eye + along * clamp(dot(point - eye, along) / dot(along, along), 0.0, 1.0)));
+    return vec2((sky.r - (1.0 - min(parted, gathered)) * 0.9 - CUT) / (1.0 - CUT), sky.g - 0.502);
+  }`;
+
 // Soft studio light from over the left shoulder, with the waxy sheen of plasticine.
 export const studio = `
   uniform vec3 key;
@@ -150,6 +166,7 @@ export const clayFragment = `
 
   ${pressed}
   ${poking}
+  ${overhead}
 
   void main() {
     vec3 dir = normalize(vWorld);
@@ -254,6 +271,8 @@ export const clayFragment = `
     float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
     color *= 1.0 - 0.3 * clamp(hollow / 0.004, 0.0, 1.0) * land;
     color *= 1.0 - 0.22 * clamp(dent, 0.0, 1.0);
+    // The shadow of the clouds, thrown away from the light.
+    if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.56, 0.6, 0.74), smoothstep(-0.16, 0.14, cloudAt(normalize(dir + across * 0.03), 1.5).x));
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
     color *= 1.0 + 0.11 * grain;
     // The ball darkens as it turns away, as in a studio photograph.
