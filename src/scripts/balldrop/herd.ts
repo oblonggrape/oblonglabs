@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clay, kneaded, roll } from './clay-stuff';
-import type { ClayProps } from './clay';
+import { keepDry, SHORE, type ClayProps } from './clay';
 import type { Caster } from './shadows';
 
-const HOME = { lat: 42.35, lon: -79.2 };
+const HOME = { lat: 42.25, lon: -77.7 };
 /** How far they stray from home, how far apart they keep, and how fast they amble, in globe radii (a second). */
-const RANGE = 0.03;
+const RANGE = 0.019;
 const APART = 0.0145;
 const AMBLE = 0.0026;
 /** The size of each, the last two being calves. */
@@ -69,6 +69,12 @@ export function createHerd(place: (lat: number, lon: number) => THREE.Vector3, p
     return lerp(lerp(at(0, 0), at(0, 1), column - c), lerp(at(1, 0), at(1, 1), column - c), row - r);
   }
 
+  const spot = new THREE.Vector3();
+  const upAt = (x: number, y: number, up = spot) => up.copy(home).addScaledVector(east, x).addScaledVector(north, y).normalize();
+  /** The Great Lakes are close by on two sides. */
+  const wet = (x: number, y: number) => ground(upAt(x, y)) < 1 + SHORE;
+  for (const one of herd) for (let i = 0; i < 20 && wet(one.x, one.y); i++) { one.x *= 0.9; one.y *= 0.9; }
+
   const forward = new THREE.Vector3();
   const side = new THREE.Vector3();
   const basis = new THREE.Matrix4();
@@ -79,9 +85,10 @@ export function createHerd(place: (lat: number, lon: number) => THREE.Vector3, p
     casters: herd.map(({ caster }) => caster),
     /** `poked` is how far a place is pushed in, and `dance` how much they dance and where in the beat. */
     update(now: number, delta: number, grown: number, poked: (up: THREE.Vector3) => number, deep: number, dance: THREE.Vector2) {
-      const big = Math.min(grown, 1.8);
-      herd.forEach((one, i) => {
-        if (!still) {
+      const big = Math.min(grown, 1.25);
+      const from = herd.map(({ x, y }) => ({ x, y }));
+      if (!still) {
+        for (const one of herd) {
           if (now > one.until) {
             // Amble for a while, then stand about for a while.
             one.walking = !one.walking;
@@ -91,8 +98,8 @@ export function createHerd(place: (lat: number, lon: number) => THREE.Vector3, p
           if (one.walking) {
             one.way += one.turn * delta;
             const out = Math.hypot(one.x, one.y);
-            if (out > RANGE * big) {
-              // Far enough: round it comes, towards home.
+            if (out > RANGE * big || wet(one.x + Math.sin(one.way) * 0.006 * big, one.y + Math.cos(one.way) * 0.006 * big)) {
+              // Far enough, or water ahead: round it comes, towards home.
               const back = Math.atan2(-one.x, -one.y);
               one.way += Math.atan2(Math.sin(back - one.way), Math.cos(back - one.way)) * Math.min(1, delta * 1.6);
             }
@@ -101,20 +108,33 @@ export function createHerd(place: (lat: number, lon: number) => THREE.Vector3, p
             one.steps += delta * 7;
           }
         }
-        // Out of the way of each other, and of the round bases of the drops.
-        const keepOff = (x: number, y: number, gap: number) => {
-          const [dx, dy] = [one.x - x, one.y - y];
+      }
+      // Out of the way of each other, a shove shared between the two, and of the round bases of the drops.
+      for (let pass = 0; pass < 4; pass++) {
+        herd.forEach((one, i) => {
+          for (const other of herd.slice(0, i)) {
+            const [dx, dy] = [one.x - other.x, one.y - other.y];
+            const apart = Math.hypot(dx, dy) || 1e-6;
+            const shove = (APART * big * (one.size + other.size) / 2 - apart) / apart / 2;
+            if (shove <= 0) continue;
+            one.x += dx * shove; one.y += dy * shove;
+            other.x -= dx * shove; other.y -= dy * shove;
+          }
+        });
+      }
+      for (const one of herd) {
+        for (const base of near) {
+          const [dx, dy] = [one.x - base.x, one.y - base.y];
           const apart = Math.hypot(dx, dy) || 1e-6;
-          if (apart >= gap) return;
-          one.x = x + dx / apart * gap;
-          one.y = y + dy / apart * gap;
-        };
-        herd.forEach((other, j) => { if (j < i) keepOff(other.x, other.y, APART * big * (one.size + other.size) / 2); });
-        for (const { x, y, round } of near) keepOff(x, y, round() + 0.006 * big);
-
+          const gap = base.round() + 0.006 * big;
+          if (apart < gap) { one.x = base.x + dx / apart * gap; one.y = base.y + dy / apart * gap; }
+        }
+      }
+      herd.forEach((one, i) => {
+        keepDry(one, from[i]!.x, from[i]!.y, wet);
         const { mesh, caster } = one;
         const { up } = caster;
-        up.copy(home).addScaledVector(east, one.x).addScaledVector(north, one.y).normalize();
+        upAt(one.x, one.y, up);
         forward.copy(north).multiplyScalar(Math.cos(one.way)).addScaledVector(east, Math.sin(one.way));
         forward.addScaledVector(up, -forward.dot(up)).normalize();
         side.crossVectors(up, forward);

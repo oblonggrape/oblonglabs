@@ -1,6 +1,7 @@
 // Two long-haired clay cats who wander the Adirondacks together: a big red one with a cream ruff, and a small brown
 // tabby who keeps up with him. They stop, look about, nap side by side, and like to be petted.
 import * as THREE from 'three';
+import { keepDry, SHORE } from './clay';
 import { clay, kneaded, lump, merged, paintedClay, roll, soft, tinted } from './clay-stuff';
 import type { Obstacle } from './herd';
 import { prod, spring, type Loose } from './pokes';
@@ -221,7 +222,7 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
   const east = v(0, 1, 0).cross(home).normalize();
   const north = home.clone().cross(east);
   // The lie of the land, read once: a grid of steps east and north of home.
-  const [CELLS, REACH] = [20, RANGE * 3];
+  const [CELLS, REACH] = [28, RANGE * 2.2];
   const upAt = (x: number, y: number, up = v(0, 0, 0)) => up.copy(home).addScaledVector(east, x).addScaledVector(north, y).normalize();
   const spotOf = (up: THREE.Vector3) => ({ lat: Math.asin(up.y) * THREE.MathUtils.RAD2DEG, lon: Math.atan2(-up.z, up.x) * THREE.MathUtils.RAD2DEG });
   const heights = Array.from({ length: (CELLS + 1) ** 2 }, (_, i) => {
@@ -234,6 +235,8 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
     const at = (dr: number, dc: number) => heights[(r0 + dr) * (CELLS + 1) + c0 + dc]!;
     return lerp(lerp(at(0, 0), at(0, 1), c - c0), lerp(at(1, 0), at(1, 1), c - c0), r - r0);
   }
+  /** Lake Champlain is on one side of them and Lake Ontario on the other. */
+  const wet = (x: number, y: number) => height(x, y) < SHORE;
 
   const painted = paintedClay(0.5, 0.045);
   const love = clay(0xe2504f, 0.4, 0.05);
@@ -303,7 +306,8 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
       const walking = doing === 'walk' && !petted && !still;
       if (walking) {
         big.way += turn * delta;
-        if (Math.hypot(big.x, big.y) > RANGE) big.way += wrapped(Math.atan2(-big.x, -big.y) - big.way) * Math.min(1, delta * 2);
+        const shore = wet(big.x + Math.sin(big.way) * 0.008 * scale, big.y + Math.cos(big.way) * 0.008 * scale);
+        if (shore || Math.hypot(big.x, big.y) > RANGE) big.way += wrapped(Math.atan2(-big.x, -big.y) - big.way) * Math.min(1, delta * 2);
       }
       big.pace = damp(big.pace, walking ? 1 : 0, 4, delta);
       // The small one trots to stay by his shoulder.
@@ -316,6 +320,7 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
       const keen = still || petted ? 0 : smoothstep(behind, 0.0042 * scale, 0.0095 * scale) * 1.5;
       small.pace = damp(small.pace, keen, 5, delta);
       small.way += wrapped((behind > 0.004 * scale ? Math.atan2(dx, dy) : big.way) - small.way) * Math.min(1, delta * (keen > 0.1 ? 3 : 1.2));
+      const from = cats.map(({ x, y }) => ({ x, y }));
       for (const cat of cats) {
         const step = STROLL * scale * cat.pace * delta;
         cat.x += Math.sin(cat.way) * step;
@@ -332,6 +337,7 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
       const between = Math.hypot(small.x - big.x, small.y - big.y) || 1e-6;
       const least = 0.0165 * scale;
       if (between < least) { small.x = big.x + (small.x - big.x) / between * least; small.y = big.y + (small.y - big.y) / between * least; }
+      cats.forEach((cat, i) => keepDry(cat, from[i]!.x, from[i]!.y, wet));
 
       const time = still ? 0 : now / 1000;
       for (const cat of cats) {

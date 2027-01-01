@@ -70,6 +70,101 @@ for (let y = 0; y < H; y++) {
     land[i] = cap || rounded[i] + bumps(x, y, 90, 3) * 60 > 112 ? 1 : 0;
   }
 }
+// ---- Lakes ----
+// The day map shows the sea blue but lakes nearly black, or green, so each one is traced by itself: from a point on it,
+// over everything as dark as `dark` (or, where the last number is 1, as green as shallow water under snowy hills),
+// without leaving its box of [south, north, west, east].
+const LAKES = [
+  ['Superior', [46.2, 49.2, -92.4, -84.2], 24, 0, [47.7, -87.5], [46.9, -90.6], [46.7, -85.2]],
+  ['Michigan', [41.4, 46.2, -88.2, -84.6], 24, 0, [43.5, -87], [45.3, -86.2]],
+  ['Huron', [42.9, 46.4, -84.8, -79.6], 24, 0, [44.8, -82.3], [45.3, -81], [45.75, -84]],
+  ['Erie', [41.3, 43, -83.7, -78.7], 26, 1, [42.2, -81.2], [41.7, -83], [42.6, -79.6]],
+  ['Ontario', [43.1, 44.4, -80, -75.9], 24, 0, [43.6, -77.8], [43.4, -79.3]],
+  ['Winnipeg', [50.3, 54, -99.4, -96.2], 40, 1, [53, -98.2], [50.9, -96.8], [51.8, -97]],
+  ['Manitoba and Winnipegosis', [50, 53.6, -101.5, -98], 50, 1, [52.6, -100], [50.7, -98.5], [51.6, -99.4]],
+  ['Great Bear', [64.7, 67.2, -125.5, -117], 24, 1, [66, -121]],
+  ['Great Slave', [60.6, 63, -117.5, -108.6], 40, 1, [61.5, -114.5], [62.4, -111]],
+  ['Athabasca', [58.4, 59.7, -112, -106], 32, 1, [59.2, -109.5]],
+  ['Reindeer', [56.2, 58.2, -103.4, -101.4], 36, 0, [57.3, -102.3]],
+  ['Nipigon', [49.2, 50.5, -89.4, -87.6], 30, 0, [49.8, -88.5]],
+  ['Great Salt Lake', [40.6, 41.8, -113.2, -111.8], 50, 1, [41.1, -112.6]],
+  ['Nicaragua', [11, 12.2, -86.1, -84.6], 22, 0, [11.6, -85.4]],
+  ['Titicaca', [-16.7, -15.1, -70.2, -68.5], 20, 0, [-15.8, -69.4]],
+  ['Victoria', [-3.1, 0.6, 31.5, 35], 20, 0, [-1, 33]],
+  ['Tanganyika', [-9, -3.2, 29, 31.4], 20, 0, [-6, 29.5], [-4, 29.3], [-8, 30.8]],
+  ['Malawi', [-14.6, -9.4, 33.8, 35.4], 22, 0, [-12, 34.5], [-10.5, 34.4]],
+  ['Albert', [1, 2.4, 30.2, 31.5], 22, 0, [1.7, 30.9]],
+  ['Ladoga', [59.8, 61.8, 29.7, 33.1], 30, 0, [60.8, 31.5]],
+  ['Onega', [60.8, 62.9, 34.1, 36.6], 30, 0, [61.7, 35.5]],
+  ['Peipus', [57.8, 59.1, 26.8, 28.3], 30, 0, [58.7, 27.5]],
+  ['Balkhash', [44.7, 47, 73.2, 79.4], 50, 1, [46, 74], [46.6, 78], [46.7, 75.5]],
+  ['Issyk-Kul', [42, 42.9, 76, 78.5], 26, 0, [42.4, 77.3]],
+  ['Aral', [43.3, 47, 57.8, 61.8], 34, 1, [45, 58.4], [45, 59.8], [46.4, 60.7]],
+  ['Baikal', [51.3, 56, 103.5, 110.2], 26, 0, [53.5, 108.2], [51.8, 105], [55, 109.3]],
+  ['Van', [38.2, 39.1, 42.1, 43.7], 26, 0, [38.6, 42.9]],
+  ['Urmia', [36.9, 38.4, 44.9, 46.1], 30, 1, [37.7, 45.4]],
+  ['Qinghai', [36.4, 37.4, 99.4, 101], 20, 0, [36.9, 100.2]],
+  ['The Caspian', [36.3, 47.4, 46.4, 54.2], 24, 1, [46, 50.5], [45, 52], [46.3, 49.6]],
+];
+// Narrow, muddy or frozen ones, and the bays that got lost, are rolled out by hand: the first number is half as wide as
+// they are, in degrees.
+const ROLLED = [
+  [0.15, [45.7, -87], [45.1, -87.5], [44.65, -87.95]], // Green Bay
+  [0.17, [44.1, -83.1], [43.75, -83.75]], // Saginaw Bay
+  [0.13, [46.1, -83.6], [46.05, -82.2], [45.9, -81.2]], // the North Channel, over the top of Manitoulin
+  [0.2, [52.2, -97.3], [51.5, -96.8], [50.6, -96.8]], // the south of Winnipeg
+  [0.15, [53, -100.1], [52.1, -99.9], [51.6, -99.7]], [0.17, [51.3, -98.9], [50.5, -98.3]], // Winnipegosis and Manitoba
+  [0.17, [61.9, -113.8], [62.4, -111.6], [62.75, -109.6]], [0.17, [61.9, -114], [62.5, -114.6]], // the arms of Great Slave
+  [0.15, [59, -110.6], [59.25, -109], [59.3, -106.8]], // Athabasca
+  [0.14, [45.6, 73.8], [46.4, 74.5], [46.75, 75.6], [46.55, 77], [46.6, 79]], // Balkhash
+  [0.14, [1.2, 30.5], [2.2, 31.3]], // Albert
+  [0.16, [45, -73.3], [44.4, -73.3], [43.8, -73.4]], // Champlain
+  [0.27, [26.95, -80.85], [26.95, -80.75]], // Okeechobee
+  [0.19, [4.5, 36.05], [3.5, 36.1], [2.6, 36.6]], // Turkana
+  [0.26, [13.1, 14.35], [12.9, 14.6]], // Chad
+  [0.2, [13.1, 103.8], [12.6, 104.4]], // Tonle Sap
+  [0.3, [45, 132.35], [44.8, 132.45]], // Khanka
+  [0.3, [59, 13.1], [58.7, 13.4]], [0.13, [58.7, 14.75], [57.9, 14.4]], // Vänern and Vättern
+  [0.19, [12, 37.25], [12, 37.35]], // Tana
+  [0.15, [8.4, -0.8], [7.4, 0.1], [6.5, 0.1]], // Volta
+  [0.17, [2.85, 98.6], [2.45, 99]], // Toba
+  [0.15, [-16.6, 28.9], [-17.6, 27.6]], // Kariba
+];
+const wet = new Uint8Array(W * H);
+{
+  const day = await sharp(`${folder}day-8192.jpg`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [dw, per] = [day.info.width, day.info.width / 360];
+  const traced = Buffer.alloc(dw * day.info.height);
+  const rowOf = lat => Math.floor((90 - lat) * per);
+  const columnOf = lng => Math.floor((lng + 180) * per);
+  for (const [name, [south, north, west, east], dark, shallow, ...seeds] of LAKES) {
+    const [top, bottom, left, right] = [rowOf(north), rowOf(south), columnOf(west), columnOf(east)];
+    const isWater = i => {
+      const [r, g, b] = [day.data[i * 3], day.data[i * 3 + 1], day.data[i * 3 + 2]];
+      return Math.max(r, g, b) <= dark || (b > r * 1.3 && b >= g * 0.95) || (shallow && g > r * 1.35 && g < 150 && g > 20);
+    };
+    const queue = [];
+    const visit = i => { if (!traced[i] && isWater(i)) { traced[i] = 255; queue.push(i); } };
+    // A seed may sit on an island or a speck of ice: start from whatever water is beside it.
+    for (const [lat, lng] of seeds) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) visit((rowOf(lat) + dy) * dw + columnOf(lng) + dx);
+    for (let n = 0; n < queue.length; n++) {
+      const [x, y] = [queue[n] % dw, Math.floor(queue[n] / dw)];
+      if (x > left) visit(queue[n] - 1);
+      if (x < right) visit(queue[n] + 1);
+      if (y > top) visit(queue[n] - dw);
+      if (y < bottom) visit(queue[n] + dw);
+    }
+    console.log(`  ${name}: ${Math.round(queue.reduce((sum, i) => sum + Math.cos((90 - Math.floor(i / dw) / per) * RAD), 0) * (111.2 / per) ** 2)} km2`);
+  }
+  // Soft fingers made these: small islands close up, corners go round, and the whole lake comes out a touch fuller.
+  const soft = await sharp(traced, { raw: { width: dw, height: day.info.height, channels: 1 } }).blur(2.4).resize(W, H).toColourspace('b-w').raw().toBuffer();
+  for (let i = 0; i < W * H; i++) wet[i] = soft[i] > 88 ? 1 : 0;
+}
+for (const [half, ...line] of ROLLED) for (const point of walk(line, 0.05)) around(point.lat, point.lon, half, (i, east, north) => { if (Math.hypot(east, north) < half) wet[i] = 1; });
+// The ball drops on a lake shore keep dry feet.
+for (const stop of stops) around(stop.lat, stop.lon, 0.3, (i, east, north) => { if (Math.hypot(east, north) < 0.3) wet[i] = 0; });
+for (let i = 0; i < W * H; i++) if (wet[i]) land[i] = 0;
+
 // Islands too small to survive still get a dab of clay to stand on.
 for (const stop of stops) {
   let dry = 0; let total = 0;
@@ -231,14 +326,19 @@ const rivers = [
   [[52, 85], [57, 83], [61, 72], [66.5, 67]], [[54, 108], [60, 116], [62, 129], [72, 127]],
   [[-21, -51], [-25.5, -54.5], [-31, -60.5], [-34.5, -58.5]], [[-36.5, 148], [-34.2, 142], [-35.5, 139]],
 ];
+// The short ones from lake to lake, and the St. Lawrence down to the sea. These keep to their line, or they would miss.
+const straits = [
+  [[46.6, -84.8], [46.45, -84.3], [46.05, -83.9]], [[43.1, -82.4], [42.5, -82.6], [41.95, -83.15]], [[42.8, -79], [43.35, -79.1]],
+  [[44.1, -76.5], [44.9, -75.1], [45.5, -73.6], [46.4, -72.3], [47, -70.8], [48.2, -69.3]],
+];
 const water = new Float32Array(W * H);
-for (const corners of rivers) {
+for (const [corners, wander, half] of [...rivers.map(line => [line, 1.1, 0.26]), ...straits.map(line => [line, 0, 0.19])]) {
   for (const point of walk(corners, 0.08)) {
     // Each river wanders as it goes.
-    const lat = point.lat + noise(point.lat * 0.6, point.lon * 0.6, 1) * 1.1;
-    const lng = point.lon + noise(point.lat * 0.6, point.lon * 0.6, 7) * 1.1;
-    around(lat, lng, 0.26, (i, east, north) => {
-      const value = clamp((0.26 - Math.hypot(east, north)) / 0.12);
+    const lat = point.lat + noise(point.lat * 0.6, point.lon * 0.6, 1) * wander;
+    const lng = point.lon + noise(point.lat * 0.6, point.lon * 0.6, 7) * wander;
+    around(lat, lng, half, (i, east, north) => {
+      const value = clamp((half - Math.hypot(east, north)) / 0.12);
       if (value > water[i]) water[i] = value;
     });
   }
@@ -267,6 +367,11 @@ for (let y = 0; y < H; y++) {
       h += slab * (0.0022 * smooth(0.3, 0.42, desert[i]) + 0.002 * smooth(0.7, 0.82, desert[i]) + 0.0013 * smooth(0.4, 0.55, forest[i]));
       h += slab * (0.0026 * smooth(0.12, 0.3, hills[i]) + 0.0034 * smooth(0.45, 0.7, hills[i]) + 0.0045 * ice[i]);
       h += 0.0012 * water[i];
+    } else if (wet[i]) {
+      // A lake is its own soft lump of blue, pressed into the hollow: fat in the middle, and lighter than the deep sea.
+      const middle = clamp(-coast[i] / 4.5);
+      h = h * 0.4 + 0.0052 * Math.sqrt(1 - (1 - middle) ** 2);
+      patch[i] = 0.9 * smooth(0, 2.4, -coast[i]);
     }
     height[i] = h;
   }

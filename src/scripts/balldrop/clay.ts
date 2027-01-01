@@ -2,6 +2,15 @@
 // scripts/balldrop-clay.mjs makes its maps.
 import * as THREE from 'three';
 
+/** Ground lower than this is the shore or the water, as a share of the globe's radius. Animals turn back there. */
+export const SHORE = 0.0075;
+/** Takes back a step that ended in the water, or as much of it as it must, so an animal slides along the shore. */
+export function keepDry(one: { x: number; y: number }, fromX: number, fromY: number, wet: (x: number, y: number) => boolean) {
+  if (!wet(one.x, one.y) || wet(fromX, fromY)) return;
+  if (!wet(fromX, one.y)) one.x = fromX;
+  else if (!wet(one.x, fromY)) one.y = fromY;
+  else { one.x = fromX; one.y = fromY; }
+}
 /** How far clay land stands above the sea, as a share of the globe's radius. */
 export const CLAY_GROUND = 0.012;
 
