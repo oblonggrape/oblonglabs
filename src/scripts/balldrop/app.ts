@@ -202,7 +202,7 @@ function partyOn() {
   globe.setParty(true, landed ? Math.min(1, (PARTY - since) / 1500) : 0.25);
   if (landed && performance.now() - lastFirework > 210) {
     lastFirework = performance.now();
-    globe.celebrate();
+    globe.celebrate(panel.getBoundingClientRect());
   }
 }
 
@@ -322,7 +322,7 @@ function update() {
   if (performance.now() > nextEcho) {
     if (nextEcho) {
       const celebrated = stops.filter((_stop, i) => isNew[i]);
-      for (let n = Math.random() < 0.4 ? 2 : 1; n > 0; n--) globe.celebrate(celebrated);
+      for (let n = Math.random() < 0.4 ? 2 : 1; n > 0; n--) globe.celebrate(panel.getBoundingClientRect(), celebrated);
     }
     nextEcho = performance.now() + 4000 + Math.random() * 5000;
   }

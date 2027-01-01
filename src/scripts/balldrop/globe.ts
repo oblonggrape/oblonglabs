@@ -227,7 +227,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
   function firework(at?: Stop) {
     const stop = at ?? rigStop;
     if (!stop || still) return;
-    if (look === 'clay') { if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : 1.4)); return; }
+    if (look === 'clay') { if (cut) clayFirework(ups[stops.indexOf(stop)]!, standing(stop), sizeOf(stop) * (party ? 2 : stop === rigStop ? 1 : grown() > 1 ? 2 : 1.4)); return; }
     if (stop !== rigStop && !party) return;
     const size = sizeOf(stop);
     const normal = onGlobe(stop.lat, stop.lon);
@@ -560,9 +560,18 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag }: GlobeOption
       up.addScaledVector(east, Math.cos(turned) * out).addScaledVector(north, Math.sin(turned) * out * 0.6).normalize();
       clayFirework(up, 1 + CLAY_GROUND, grown() * (0.45 + Math.random() * 0.5), true);
     },
-    /** A firework over one of `places` that is in view. */
-    celebrate(places = stops) {
-      const inView = places.filter(stop => facing(ups[stops.indexOf(stop)]!));
+    /** A firework over one of `places` that is in view and not behind `cover`. */
+    celebrate(cover: DOMRect, places = stops) {
+      const canvasBox = canvas.getBoundingClientRect();
+      const inView = places.filter(stop => {
+        const up = ups[stops.indexOf(stop)]!;
+        if (!facing(up)) return false;
+        // Where the firework opens, not where the mast stands.
+        const { x, y } = project(up.clone().multiplyScalar(standing(stop) + POLE * sizeOf(stop)));
+        if (x < 20 || y < 20 || x > canvas.clientWidth - 20 || y > canvas.clientHeight - 20) return false;
+        const [left, top] = [x + canvasBox.left, y + canvasBox.top];
+        return left < cover.left || left > cover.right || top < cover.top || top > cover.bottom;
+      });
       if (inView.length) firework(inView[Math.floor(Math.random() * inView.length)]!);
     },
     setSun(lat: number, lon: number) { uniforms.sun.value.copy(onGlobe(lat, lon)); },
