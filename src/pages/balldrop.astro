@@ -3,8 +3,11 @@ import PreviewHead from '../components/PreviewHead.astro';
 import Logo from '../components/Logo.astro';
 import { withBase } from '../data/site';
 
-const title = 'Ball Drop — Oblong Grape';
-const description = 'A year-round ball drop. Follow midnight around the globe.';
+// The same globe also lives at /earthmode/, the everyday address. This one is kept for the holiday.
+const { everyday = false } = Astro.props;
+const name = everyday ? 'Earth Mode' : 'Ball Drop';
+const title = `${name} — Oblong Grape`;
+const description = everyday ? 'A clay Earth to wander, with tonight’s real clouds and tiny friends who help you sleep.' : 'A year-round ball drop. Follow midnight around the globe.';
 ---
 <!doctype html>
 <html lang="en">
@@ -25,7 +28,8 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
         <a href={withBase('/')} aria-label="Oblong Grape home"><Logo /></a>
         <div>
           <a href={withBase('/')}>oblong grape</a>
-          <h1>Ball Drop</h1>
+          <h1>{name}</h1>
+          {everyday && <a class="back" href={withBase('/balldrop/')}>Ball Drop ›</a>}
         </div>
       </header>
       <div class="label" data-label hidden></div>
@@ -125,6 +129,8 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   .logo-symbol svg {display:block;width:100%;height:100%;}
   header a {pointer-events:auto;font-size:13px;font-weight:600;letter-spacing:-.03em;text-decoration:none;}
   h1 {font-size:30px;font-weight:500;letter-spacing:-.06em;line-height:1.1;}
+  /* The way back to the holiday page, on one of the dark name tags. */
+  header a.back {display:inline-block;margin-top:4px;padding:6px 11px;border-radius:13px;background:rgb(2 4 10 / .75);color:#fff;text-shadow:none;letter-spacing:0;}
   header {text-shadow:0 1px 8px rgb(0 0 0 / .55);}
   /* Dark lettering over the pale clay backdrop. */
   main.bright header {color:#1d2547;text-shadow:0 0 4px #fff,0 0 12px #fff,0 0 18px #fff;}
@@ -154,6 +160,7 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   main.lids canvas {filter:none;}
   main :is(header,.panel,.label) {transition:opacity 1.2s;}
   main.lids :is(header,.panel,.label,.memento) {opacity:0;pointer-events:none;}
+  main.lids header a {pointer-events:none;}
   main.lids .talk {top:auto;bottom:max(28px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#3d2b4d;color:#f4e6d6;box-shadow:inset 0 2px 1px rgb(255 235 220 / .16),inset 0 -5px 7px rgb(20 8 34 / .35);}
   main.lids .talk {animation:lull .8s .9s both;}
   @keyframes lull {from {opacity:0;}}

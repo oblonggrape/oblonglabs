@@ -579,7 +579,7 @@ share.addEventListener('click', async () => {
   if (moment !== 'midnight') url.searchParams.set('at', moment);
   if (day) url.searchParams.set('day', day);
   try {
-    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `Ball Drop: ${stop.name}`, url: url.href });
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `${page.querySelector('h1')!.textContent}: ${stop.name}`, url: url.href });
     else {
       await navigator.clipboard.writeText(url.href);
       share.textContent = 'Link copied';
