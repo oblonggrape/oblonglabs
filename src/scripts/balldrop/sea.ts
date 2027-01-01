@@ -11,7 +11,7 @@ const [BLUE, BLUE_BELLY, DOLPHIN, DOLPHIN_BELLY] = [0x5d86ad, 0xd6e3e6, 0x6e8ca3
 const [FOAM, SPRAY, EYE] = [0xf7fbfb, 0xd4eef9, 0x1c232c];
 
 // Open water near the drops, clear of the land.
-const WHALES = [[39.2, -69], [60.4, -55.8], [-25.7, -38.3], [32.3, -121.5], [18.6, -160.5], [-36, 154.5], [48.8, -9], [33, 143]] as const;
+const WHALES = [[38.5, -68.1], [60.4, -55.8], [-25.7, -38.3], [32.3, -121.5], [18.6, -160.5], [-36, 154.5], [48.8, -9], [33, 143]] as const;
 const PODS = [[37.5, -72.7], [62.3, -56.6], [23.9, -83.6], [42.6, -62.5], [45.2, -50.5], [-25.4, -44.6], [37, -124.5], [19.9, -158.9], [-34.8, 153], [38.5, 5.5]] as const;
 const POD = 3;
 /** The top of the clay sea, in globe radii. It swells a little above and below this. */
@@ -198,7 +198,7 @@ export function createSea(still: boolean) {
         // Nose first out of the water, level to blow, then over and down until only the tail shows.
         const trip = still ? 0.42 : here.share;
         const scale = 0.04 * big;
-        swim(spot, 0.022 * big, here.seed * 7 + (still ? 0 : trip * 1.1));
+        swim(spot, 0.013 * big, here.seed * 7 + (still ? 0 : trip * 1.1));
         const dive = smoothstep(trip, 0.56, 0.78);
         const rise = smoothstep(trip, 0.06, 0.3);
         const sunk = (1 - rise) * 0.75 + smoothstep(trip, 0.72, 0.92) * 1.5;
