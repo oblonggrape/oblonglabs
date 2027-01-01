@@ -8,10 +8,11 @@ import { spring } from './pokes';
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const NORTH = new THREE.Vector3(0, 1, 0);
 const AHEAD = new THREE.Vector3(0, 0, 1);
+const SIDE = new THREE.Vector3(1, 0, 0);
 /** How far back they hang, close in: behind the globe, in front of the backdrop. */
 const BACK = 20;
 
-type Name = Exclude<Body, 'Sun'>;
+export type Name = Exclude<Body, 'Sun'>;
 /** How big each is in a close sky, and how big and how far out round the whole Earth. The first get the best places. */
 const SIZES: Record<Name, readonly [near: number, far: number, out: number]> = {
   Moon: [1.15, 0.27, 1.75], Jupiter: [0.98, 0.44, 3.3], Saturn: [0.66, 0.32, 3.75], Mars: [0.56, 0.2, 2.75], Venus: [0.56, 0.23, 2.35],
@@ -101,9 +102,12 @@ export interface PlanetView {
   distance: number;
   /** How far up it has to be to see the whole globe. */
   whole: number;
-  daylight: number;
+  /** How dark the sky is, from 0 by day to 1. */
+  dark: number;
   dance: THREE.Vector2;
   sky: Heavens | null;
+  /** The one being visited, and how far it has been turned by hand: round, and towards you. */
+  held: { name: string; spin: THREE.Vector2 } | null;
   /** What is laid over the globe, in shares of the screen: left, top, right, bottom. */
   cover: readonly (readonly [number, number, number, number])[];
 }
@@ -115,14 +119,14 @@ const overhead = ({ lat, lon }: { lat: number; lon: number }, into: THREE.Vector
 
 export function createPlanets(still: boolean) {
   const group = new THREE.Group();
-  const painted = paintedClay(0.62, 0.02);
+  const painted = paintedClay(0.36);
   const pieces = NAMES.map(name => {
     const holder = new THREE.Group();
     const body = new THREE.Mesh(name === 'Moon' ? ball(() => new THREE.Color(0xffffff), p => dents(p, 0.05) - 0.022 * seas(p), 0.014) : MODELS[name](), painted);
     holder.add(body);
     holder.visible = false;
     group.add(holder);
-    return { name, holder, body, at: new THREE.Vector3(), goal: new THREE.Vector3(), size: 0, want: 0, poked: -Infinity, dir: new THREE.Vector3(), turn: 0 };
+    return { name, holder, body, at: new THREE.Vector3(), goal: new THREE.Vector3(), size: 0, want: 0, shown: 0, poked: -Infinity, dir: new THREE.Vector3(), turn: 0 };
   });
   const find = (name: Name) => pieces[NAMES.indexOf(name)]!;
   const saturn = find('Saturn');
@@ -130,7 +134,7 @@ export function createPlanets(still: boolean) {
   const jupiter = find('Jupiter');
   const pebble = kneaded(new THREE.SphereGeometry(1, 24, 16), 0.05, 1.2);
   const moons = [[0xe9c645, 0.115], [0xeee2cf, 0.1], [0xb4a48f, 0.145], [0x85766a, 0.135]].map(([color, size]) => {
-    const moon = new THREE.Mesh(pebble, clay(color!, 0.6, 0.02, 0, 0.9));
+    const moon = new THREE.Mesh(pebble, clay(color!, 0.3));
     moon.scale.setScalar(size!);
     jupiter.holder.add(moon);
     return moon;
@@ -168,7 +172,7 @@ export function createPlanets(still: boolean) {
   let named: { piece: (typeof pieces)[number]; until: number } | null = null;
 
   /** Finds each one a place of its own in the strip of sky over the land, as near as can be to where it belongs. */
-  function place({ camera, up, across, daylight, cover }: PlanetView) {
+  function place({ camera, up, across, dark: night, cover }: PlanetView) {
     const corner = (x: number, y: number) => { spot.set(x, y, 0.5).applyMatrix4(camera.projectionMatrixInverse); return spot.multiplyScalar(-BACK / spot.z); };
     const { x: right, y: top } = corner(1, 1);
     const { x: left, y: bottom } = corner(-1, -1);
@@ -186,7 +190,7 @@ export function createPlanets(still: boolean) {
     const taken: [number, number, number][] = [];
     for (const piece of pieces) {
       const high = Math.asin(clamp(piece.dir.dot(up), -1, 1)) / Math.PI * 180;
-      const dark = piece.name === 'Moon' ? 1 : 1 - smoothstep(daylight, -0.2, -0.04);
+      const dark = piece.name === 'Moon' ? 1 : smoothstep(night, 0.35, 0.75);
       const size = SIZES[piece.name][0] * fit;
       const wide = size * (piece === saturn ? 1.9 : piece === jupiter ? 1.5 : 1.08);
       piece.want = 0;
@@ -211,24 +215,32 @@ export function createPlanets(still: boolean) {
 
   return {
     group,
+    /** Where one is round the whole Earth, and how big. */
+    spot(name: string) {
+      const piece = pieces.find(piece => piece.name === name);
+      if (!piece) return null;
+      const [, size, out] = SIZES[piece.name];
+      return { at: piece.dir.clone().multiplyScalar(out), size, wide: piece === saturn ? 1.75 : 1 };
+    },
     /** Pushes in whichever is under the pointer, and says its name for a while. */
     poke(ray: THREE.Ray, now: number) {
       const sphere = new THREE.Sphere();
-      const hit = pieces.find(piece => piece.holder.visible && piece.size > 0.05
-        && ray.intersectsSphere(sphere.set(piece.holder.getWorldPosition(new THREE.Vector3()), piece.size * 1.25)));
-      if (!hit) return false;
+      const [hit] = pieces.filter(piece => piece.holder.visible && piece.shown > 0.05
+        && ray.intersectsSphere(sphere.set(piece.holder.getWorldPosition(new THREE.Vector3()), piece.shown * 1.25)))
+        .sort((a, b) => a.holder.position.lengthSq() - b.holder.position.lengthSq());
+      if (!hit) return null;
       hit.poked = now;
       named = { piece: hit, until: now + 3500 };
-      return true;
+      return hit.name;
     },
     /** The one just poked, and the top of it in the world. */
     named(now: number) {
       if (!named || now > named.until || !named.piece.holder.visible) return null;
       const { piece } = named;
-      return { name: piece.name, top: group.localToWorld(new THREE.Vector3(piece.holder.position.x, piece.holder.position.y + piece.size * 1.2, piece.holder.position.z)) };
+      return { name: piece.name, top: group.localToWorld(new THREE.Vector3(piece.holder.position.x, piece.holder.position.y + piece.shown * 1.2, piece.holder.position.z)) };
     },
     update(view: PlanetView) {
-      const { now, camera, up, across, distance, whole, dance, sky } = view;
+      const { now, camera, up, across, distance, whole, dance, sky, held } = view;
       if (!sky) return;
       const ease = still ? 1 : 1 - Math.exp(-Math.min(0.5, (now - before) / 1000) * 3);
       before = now;
@@ -252,7 +264,8 @@ export function createPlanets(still: boolean) {
         // Afloat, each in its own time.
         near.y += still ? 0 : 0.06 * Math.sin(time * 0.5 + i * 1.9);
         holder.position.lerpVectors(near, far, out);
-        const size = lerp(piece.size, farSize, out);
+        const size = piece.shown = lerp(piece.size, farSize, out);
+        const [round, over] = held?.name === name ? [held.spin.x, held.spin.y] : [0, 0];
         const push = spring((now - piece.poked) / 1000, still) + dance.x * 0.18 * Math.sin(dance.y + i);
         holder.scale.set(size * (1 + 0.25 * push), size * (1 - 0.3 * push), size * (1 + 0.25 * push));
 
@@ -265,8 +278,10 @@ export function createPlanets(still: boolean) {
         // Square on to the eye wherever it hangs, so that the Moon shows its true phase.
         facingEye.setFromUnitVectors(AHEAD, tangent.copy(holder.position).negate().normalize());
         holder.quaternion.identity().slerp(facingEye, 1 - out).multiply(leaning.setFromAxisAngle(AHEAD, lean));
+        if (over) holder.quaternion.multiply(leaning.setFromAxisAngle(SIDE, over));
         body.rotation.y = name === 'Moon' ? 0.1 * Math.sin(time * 0.3) : time * (name === 'Jupiter' || name === 'Saturn' ? 0.16 : 0.09) + i;
-        if (name === 'Saturn') body.rotation.set(THREE.MathUtils.degToRad(sky.rings < 0 ? Math.min(-12, sky.rings) : Math.max(12, sky.rings)), 0, still ? 0 : 0.03 * Math.sin(time * 0.4));
+        body.rotation.y += round;
+        if (name === 'Saturn') body.rotation.set(THREE.MathUtils.degToRad(sky.rings < 0 ? Math.min(-12, sky.rings) : Math.max(12, sky.rings)), round, still ? 0 : 0.03 * Math.sin(time * 0.4));
         if (name === 'Jupiter') moons.forEach((moon, m) => {
           const { west, front } = sky.moons[m]!;
           const gap = Math.max(0, Math.abs(west) - 1);
@@ -281,7 +296,9 @@ export function createPlanets(still: boolean) {
           const angle = flat(toSun) - lean;
           near.set(Math.cos(angle) * aside, Math.sin(angle) * aside, -sun.dot(dir));
           far.copy(sun).transformDirection(camera.matrixWorldInverse);
-          relight(near.lerp(far, out).normalize());
+          near.lerp(far, out).normalize();
+          // Turned by hand, its lit side still faces the Sun.
+          relight(near.applyAxisAngle(SIDE, -over).applyAxisAngle(NORTH, -round));
         }
       });
     },

@@ -22,7 +22,7 @@ export function createEyelids(still: boolean) {
   const lamp = new THREE.DirectionalLight(0xffe9d2, 1.7);
   lamp.position.set(-0.7, 0.9, 1);
   scene.add(new THREE.AmbientLight(0xd9ccff, 1.05), lamp);
-  const skin = clay(0xffffff, 1.3, 0.016, 0, 0.9);
+  const skin = clay(0xffffff, 1.56);
   skin.vertexColors = true;
   skin.side = THREE.DoubleSide;
   const lids = [1, -1].map(way => {
@@ -33,8 +33,8 @@ export function createEyelids(still: boolean) {
     scene.add(mesh);
     return { way, geometry };
   });
-  const painted = paintedClay(0.5, 0.05);
-  const number = new THREE.Mesh(new THREE.BufferGeometry(), clay(0xffffff, 0.5, 0.05));
+  const painted = paintedClay(0.6);
+  const number = new THREE.Mesh(new THREE.BufferGeometry(), clay(0xffffff, 0.6));
   scene.add(number);
   let hopper: ReturnType<typeof createAnimal> | null = null;
   let kind: Animal | null = null;

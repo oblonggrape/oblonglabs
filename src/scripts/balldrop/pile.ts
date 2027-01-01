@@ -19,7 +19,7 @@ export function createPile() {
   const shapes = [kneaded(new THREE.SphereGeometry(0.85, 14, 10), 0.06, 1.2), kneaded(roll(0.42, 0.42, 2.1, 9), 0.05, 1.1), kneaded(curl(), 0.03, 1)];
   const color = new THREE.Color();
   const meshes = shapes.map((shape, s) => {
-    const mesh = new THREE.InstancedMesh(shape, clay(0xffffff, 0.5, 0.05, 0, 0.9), EACH);
+    const mesh = new THREE.InstancedMesh(shape, clay(0xffffff, 0.6), EACH);
     for (let i = 0; i < EACH; i++) mesh.setColorAt(i, color.set(COLORS[(i * 3 + s) % COLORS.length]!));
     mesh.frustumCulled = false;
     group.add(mesh);

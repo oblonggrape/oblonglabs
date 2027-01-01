@@ -1,6 +1,7 @@
 // Runs the /balldrop/ page: picks the next stop, counts down, and tells the globe where to look.
 // /earthmode/ is the same globe without any of the countdowns: see earth.ts for what it has instead.
 import { watchVolcanoes } from './eruptions';
+import { usesFahrenheit } from './forecast';
 import { heavens } from './heavens';
 import { createEarth } from './earth';
 import { createSound } from './sound';
@@ -175,7 +176,7 @@ const earth = everyday ? createEarth(page, clock, home, () => {
 const dropDay = page.querySelector<HTMLElement>('[data-drop-day]');
 
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onVisit: () => { petting = false; recenter.hidden = false; earth?.close(); }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
     if (!page.classList.contains('exploring') || partyStarted || previewStarted || petting) return;
     if (talk.talking) talk.close();
     earth?.close();
@@ -518,6 +519,14 @@ function lookUp() {
   globe.setSky(heavens(clock()), over);
 }
 
+/** In miles or kilometres, by where they are, rounded as you would say it. */
+function howFar(kilometres: number) {
+  const miles = usesFahrenheit(navigator.language);
+  const far = miles ? kilometres * 0.621371 : kilometres;
+  const [value, word] = far >= 1e9 ? [(far / 1e9).toFixed(2), ' billion'] : far >= 1e6 ? [Math.round(far / 1e6).toLocaleString(), ' million'] : [(Math.round(far / 100) * 100).toLocaleString(), ''];
+  return `${value}${word} ${miles ? 'miles' : 'km'}`;
+}
+
 function frame() {
   if (globe) {
     lookUp();
@@ -526,21 +535,22 @@ function frame() {
     page.style.setProperty('--panel', `${narrow ? panel.offsetHeight : 0}px`);
     page.classList.toggle('bright', globe.bright);
     const stop = shown();
-    const at = earth ? earth.spot && !visiting && !petting ? globe.placeAt(earth.spot) : null : globe.labelAt(stop);
+    const at = globe.away ? null : earth ? earth.spot && !visiting && !petting ? globe.placeAt(earth.spot) : null : globe.labelAt(stop);
     label.hidden = !at || Boolean(banner.textContent) || Boolean(partyStarted) || (!earth && label.classList.contains('away'));
     if (at) {
       say(label, earth ? earth.tag : stop.name);
       label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
     }
     // Once it is over: a tiny sign where the visitor had theirs. Tap it to see it again.
-    const spot = !everyday && !partyStarted && !previewStarted && isOver(clock()) ? globe.spotAt(home) : null;
+    const spot = !everyday && !globe.away && !partyStarted && !previewStarted && isOver(clock()) ? globe.spotAt(home) : null;
     memento.hidden = !spot;
     if (spot) memento.style.transform = `translate(${spot.x}px, ${spot.y}px) translate(-50%, -100%)`;
-    talk.update(page.classList.contains('exploring') && !partyStarted);
+    talk.update(page.classList.contains('exploring') && !partyStarted && !globe.away);
+    say(recenter, globe.away ? 'Back to Earth' : 'Recenter');
     const planet = globe.named();
     planetLabel.hidden = !planet;
     if (planet) {
-      say(planetLabel, planet.name);
+      say(planetLabel, planet.far ? `${planet.name} · ${howFar(planet.far)} away` : planet.name);
       planetLabel.style.transform = `translate(${planet.x}px, ${Math.max(planet.y, 40)}px) translate(-50%, -100%)`;
     }
   }
@@ -591,8 +601,11 @@ showSettings(!everyday && window.innerWidth > 720);
 if (everyday) {
   // There it is a little menu in the corner, which goes away again.
   document.addEventListener('pointerdown', event => { if (!settings.hidden && !(event.target as Element).closest('.corner')) showSettings(false); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !settings.hidden) { showSettings(false); toggle.focus(); } });
 }
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (everyday && !settings.hidden) { showSettings(false); toggle.focus(); } else if (globe?.away) globe.recenter();
+});
 
 // A link that opens on this place, and on the day and time if they are not the usual ones.
 share.addEventListener('click', async () => {

@@ -44,7 +44,7 @@ export function createHerd(place: (lat: number, lon: number) => THREE.Vector3, p
   const east = new THREE.Vector3(0, 1, 0).cross(home).normalize();
   const north = home.clone().cross(east);
   const geometry = model();
-  const brown = clay(0x7d4f30, 0.3, 0.2, 0.3);
+  const brown = clay(0x7d4f30, 0.36, 0.3);
   const herd = SIZES.map((size, i) => {
     const mesh = new THREE.Mesh(geometry, brown);
     group.add(mesh);

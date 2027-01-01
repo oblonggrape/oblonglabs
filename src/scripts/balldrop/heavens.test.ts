@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { WONDERS } from '../../data/sky.ts';
 import { heavens, type Body } from './heavens.ts';
 
 // From NASA's Horizons: the right ascension and declination each one is seen at from the middle of the Earth.
@@ -34,4 +35,22 @@ test('the sky matches what NASA says', () => {
     const order = (list: number[]) => list.map((_, i) => i).sort((a, b) => list[a]! - list[b]!).join();
     assert.equal(order(sky.moons.map(moon => moon.west)), order(real), `Jupiter's moons at ${when}`);
   }
+});
+
+test('the Moon and Venus are as far away as Jean Meeus works them out to be', () => {
+  // Astronomical Algorithms, examples 47.a and 33.a.
+  const moon = heavens(Date.parse('1992-04-12T00:00:00Z')).far.Moon;
+  assert.ok(Math.abs(moon - 368_409.7) < 700, `the Moon is at ${moon}`);
+  const venus = heavens(Date.parse('1992-12-20T00:00:00Z')).far.Venus / 149_597_870.7;
+  assert.ok(Math.abs(venus - 0.9109) < 0.001, `Venus is at ${venus}`);
+});
+
+test('no galaxy hangs on top of another, and each has a name of its own', () => {
+  const way = WONDERS.map(({ hours, dec }) => [Math.cos(dec * RAD) * Math.cos(hours * 15 * RAD), Math.cos(dec * RAD) * Math.sin(hours * 15 * RAD), Math.sin(dec * RAD)]);
+  WONDERS.forEach((a, i) => WONDERS.slice(i + 1).forEach((b, n) => {
+    const other = way[i + 1 + n]!;
+    const apart = Math.acos(Math.min(1, way[i]!.reduce((sum, value, axis) => sum + value * other[axis]!, 0)));
+    assert.ok(apart > (a.size + b.size) / 75, `${a.name} and ${b.name} touch`);
+  }));
+  assert.equal(new Set(WONDERS.map(({ name }) => name)).size, WONDERS.length);
 });

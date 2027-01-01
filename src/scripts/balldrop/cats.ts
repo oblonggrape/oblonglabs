@@ -238,8 +238,8 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
   /** Lake Champlain is on one side of them and Lake Ontario on the other. */
   const wet = (x: number, y: number) => height(x, y) < SHORE;
 
-  const painted = paintedClay(0.5, 0.045);
-  const love = clay(0xe2504f, 0.4, 0.05);
+  const painted = paintedClay(0.6);
+  const love = clay(0xe2504f, 0.48);
   const loveShape = heart();
   const cats = COATS.map((coat, index) => {
     const root = new THREE.Group();

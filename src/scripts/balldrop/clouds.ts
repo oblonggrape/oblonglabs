@@ -3,8 +3,8 @@
 // Without word from the satellites there are only fat clouds, each on a stretch of ocean of its own. Whatever would come
 // between you and the place you are watching shrinks away.
 import * as THREE from 'three';
-import { CLOUD_BASE, common, groundMesh, overhead, poking, pressed, studio } from './clay';
-import { clay } from './clay-stuff';
+import { CLOUD_BASE, common, groundMesh, overhead, poking, studio } from './clay';
+import { clay, SHEET } from './clay-stuff';
 import { spring } from './pokes';
 import { ACROSS, towers, UP, type Hour } from './weather';
 
@@ -185,11 +185,11 @@ const sheetVertex = `
   }`;
 
 const sheetFragment = `
-  uniform sampler2D snowClay; uniform vec3 boil;
+  uniform vec3 boil;
   varying vec3 vWorld;
   ${common}
   ${studio}
-  ${pressed}
+  ${SHEET}
   ${overhead}
   float rise(vec2 cloud) { return 0.010 * smoothstep(0.0, 0.3, cloud.x) + 0.014 * max(cloud.x, 0.0) + 0.011 * cloud.y; }
   void main() {
@@ -205,15 +205,13 @@ const sheetFragment = `
     float e = 0.005 * exp2(lod * 0.5);
     vec3 slope = (east * (rise(cloudAt(normalize(dir + east * e), lod)) - rise(cloudAt(normalize(dir - east * e), lod)))
       + north * (rise(cloudAt(normalize(dir + north * e), lod)) - rise(cloudAt(normalize(dir - north * e), lod)))) / (2.0 * e);
-    vec3 normal = normalize(dir - slope * 1.6);
 
     vec3 weight = pow(abs(dir), vec3(8.0));
     weight /= weight.x + weight.y + weight.z;
-    vec3 p = dir * 4.2 + vec3(0.11, 0.43, 0.77) + boil * 0.02; vec3 px = dFdx(p); vec3 py = dFdy(p);
-    vec3 strokes = clay(snowClay, p, px, py, dir, weight);
-    // The strokes show in its colour and, as relief, in its light.
-    float stroke = strokes.g / 0.7 - 1.0;
-    vec3 color = vec3(0.93, 0.915, 0.89) * clamp(1.0 + 1.1 * stroke, 0.7, 1.12);
+    // White clay, smooth but for the thumbs that pushed it about.
+    float open; vec3 worked = sheetSlope(dir * 4.6 + vec3(0.11, 0.43, 0.77) + boil * 0.02, weight, open);
+    vec3 normal = normalize(dir - slope * 1.9 - (worked - dir * dot(dir, worked)) * 1.05);
+    vec3 color = vec3(0.83, 0.828, 0.828) * mix(1.0, open, 0.85);
     // Thin cloud is greyer, and the streaks in it are where a thumb has dragged.
     color *= mix(vec3(0.74, 0.77, 0.86), vec3(1.0), smoothstep(0.0, 0.7, cloud.x)) * (1.0 + 0.9 * clamp(cloud.y, -0.25, 0.2));
     // You can see in underneath at the edge of the world.
@@ -240,7 +238,7 @@ const EACH_HOUR = 5;
 /** `still` is for visitors who ask for less motion: the clouds are there but never move. */
 export function createClouds(shared: Shared, still: boolean) {
   const group = new THREE.Group();
-  const white = clay(0xfffaf0, 0.5, 0.02, 0.1, 0.5);
+  const white = clay(0xeeebe6, 0.55);
   const shade = new THREE.ShaderMaterial({
     uniforms: { shapeMap: shared.shapeMap, key: shared.key },
     vertexShader: shadowVertex, fragmentShader: shadowFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide,

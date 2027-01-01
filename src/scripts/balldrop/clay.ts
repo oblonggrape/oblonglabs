@@ -1,6 +1,7 @@
 // The modelling-clay look: a raised clay globe with little mountains and trees, on a plain studio backdrop.
 // scripts/balldrop-clay.mjs makes its maps.
 import * as THREE from 'three';
+import { SHEET } from './clay-stuff';
 
 /** Ground lower than this is the shore or the water, as a share of the globe's radius. Animals turn back there. */
 export const SHORE = 0.0075;
@@ -73,8 +74,9 @@ export const studio = `
     vec3 view = normalize(cameraPosition - vWorld);
     float facing = dot(normal, key);
     float towards = clamp((facing + 0.2) / 1.2, 0.0, 1.0);
-    vec3 soft = mix(vec3(0.3, 0.29, 0.4), vec3(0.6, 0.59, 0.58), facing * 0.5 + 0.5);
-    vec3 lit = albedo * (soft + vec3(0.72, 0.69, 0.64) * towards * shadow);
+    // Bluer and deeper in the shade. Together they stay near 1, or pale clay would burn out to plain white.
+    vec3 soft = mix(vec3(0.19, 0.19, 0.32), vec3(0.43, 0.43, 0.45), facing * 0.5 + 0.5);
+    vec3 lit = albedo * (soft + vec3(0.76, 0.72, 0.65) * towards * shadow);
     return lit + 0.04 * pow(max(dot(normal, normalize(key + view)), 0.0), 16.0) * shadow;
   }`;
 
@@ -164,6 +166,7 @@ export const clayFragment = `
   uniform sampler2D coastClay; uniform sampler2D forestClay; uniform sampler2D sandClay; uniform sampler2D glacialClay;
   uniform vec3 boil;
   varying vec3 vWorld;
+  ${SHEET}
   ${common}
   ${studio}
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -249,7 +252,9 @@ export const clayFragment = `
     float yellow = max(laid.r * 2.0 - 1.0, 0.0);
     float woods = max(1.0 - laid.r * 2.0, 0.0) * (1.0 - ice);
     // The sea is one broad sheet: bigger strokes than on land, and calmer.
-    vec3 blue = mix(vec3(0.045, 0.19, 0.66), clay(seaClay, p * 0.65, px * 0.65, py * 0.65, dir, weight), 0.72);
+    // Its finest lines are rubbed out, up close too, for a clean surface between the creases.
+    vec3 rubbed = vec3(0.0035);
+    vec3 blue = mix(vec3(0.045, 0.19, 0.66), clay(seaClay, p * 0.65, px * 0.65 + rubbed * 3.0 * weight.zxy, py * 0.65 + rubbed * 3.0 * weight.yzx, dir, weight), 0.72);
 
     vec3 ground = clay(landClay, p, px, py, dir, weight) * vec3(1.08, 1.06, 1.8);
     // The forest clay is pressed on smaller than the rest, so its puffs read as treetops.
@@ -283,7 +288,11 @@ export const clayFragment = `
     // The shadow of the clouds, thrown away from the light.
     if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.56, 0.6, 0.74), smoothstep(-0.16, 0.14, cloudAt(normalize(dir + across * 0.03), 1.5).x));
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
-    color *= 1.0 + 0.11 * grain;
+    color *= 1.0 + 0.05 * grain;
+    // Smooth clay, with a few sharp creases in it.
+    float open; vec3 worked = sheetSlope(dir * 3.1 + 0.2, weight, open);
+    normal = normalize(normal - (worked - dir * dot(dir, worked)) * mix(0.34, 0.42, land));
+    color *= mix(1.0, open, 0.6);
     // The ball darkens as it turns away, as in a studio photograph.
     color *= mix(0.74, 1.0, smoothstep(0.0, 0.55, dot(dir, normalize(cameraPosition - vWorld))));
 
@@ -476,43 +485,4 @@ export function lumpy(radius: number, amount = 0.09) {
   }
   geometry.computeVertexNormals();
   return geometry;
-}
-
-// The middle and the edge of the backdrop, by the time of day where you are looking.
-const night = [new THREE.Color(0x4b568f), new THREE.Color(0x222950)] as const;
-const dusk = [new THREE.Color(0xf2c2a8), new THREE.Color(0xa67f9f)] as const;
-const day = [new THREE.Color(0xfdf1e7), new THREE.Color(0xf4dbcf)] as const;
-
-/**
- * A studio backdrop that rides with the camera. `daylight` runs from -1 (midnight where you are looking)
- * to 1 (noon); `update` answers whether the backdrop is pale enough to need dark lettering.
- */
-export function createBackdrop() {
-  const uniforms = { middle: { value: new THREE.Color() }, edge: { value: new THREE.Color() } };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-    uniforms, depthWrite: false,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `
-      uniform vec3 middle; uniform vec3 edge; varying vec2 vUv;
-      void main() {
-        gl_FragColor = vec4(mix(middle, edge, smoothstep(0.05, 0.65, distance(vUv, vec2(0.5, 0.58)))), 1.0);
-        #include <colorspace_fragment>
-      }`,
-  }));
-  mesh.position.z = -40;
-  mesh.renderOrder = -1;
-  return {
-    mesh,
-    update(aspect: number, daylight: number) {
-      const half = Math.tan(20 * Math.PI / 180);
-      // Oversized, so it still covers the screen when the view is shifted up on a phone.
-      mesh.scale.set(80 * half * aspect * 1.6, 80 * half * 1.6, 1);
-      const from = daylight < 0 ? night : dusk;
-      const to = daylight < 0 ? dusk : day;
-      const amount = daylight < 0 ? THREE.MathUtils.smoothstep(daylight, -0.3, 0) : THREE.MathUtils.smoothstep(daylight, 0, 0.4);
-      uniforms.middle.value.lerpColors(from[0], to[0], amount);
-      uniforms.edge.value.lerpColors(from[1], to[1], amount);
-      return daylight > -0.04;
-    },
-  };
 }

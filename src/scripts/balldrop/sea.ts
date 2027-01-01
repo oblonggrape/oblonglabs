@@ -132,7 +132,7 @@ function foamModel(count: number, narrow: number, tall: number) {
 export function createSea(still: boolean) {
   const group = new THREE.Group();
   group.name = 'Clay whales and dolphins';
-  const painted = paintedClay(0.3, 0.1);
+  const painted = paintedClay(0.36);
   const mesh = (geometry: THREE.BufferGeometry, into: THREE.Object3D) => { const made = new THREE.Mesh(geometry, painted); into.add(made); return made; };
   const many = (geometry: THREE.BufferGeometry, count: number) => {
     const made = new THREE.InstancedMesh(geometry, painted, count);

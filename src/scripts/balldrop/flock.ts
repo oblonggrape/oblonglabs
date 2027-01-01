@@ -27,11 +27,11 @@ function fence() {
 export function createFlock(ground: (lat: number, lon: number) => number, still: boolean) {
   const group = new THREE.Group();
   group.visible = false;
-  const painted = paintedClay(0.5, 0.05);
+  const painted = paintedClay(0.6);
   const posts = new THREE.Mesh(fence(), painted);
   // Turned a little, to be seen.
   posts.rotation.y = 0.62;
-  const number = new THREE.Mesh(new THREE.BufferGeometry(), clay(0xffffff, 0.5, 0.05));
+  const number = new THREE.Mesh(new THREE.BufferGeometry(), clay(0xffffff, 0.6));
   number.visible = false;
   group.add(posts, number);
   const casters: Caster[] = [0, 1, 2, 3].map(() => ({ up: new THREE.Vector3(0, 1, 0), wide: 0, tall: 0 }));

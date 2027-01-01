@@ -20,7 +20,7 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   const group = new THREE.Group();
   group.name = 'Clay world miniatures';
   // Shade gathers round their feet, where they are pressed into the ground.
-  const material = (color: number) => clay(color, 0.24, 0.2, 0.2);
+  const material = (color: number) => clay(color, 0.29, 0.2);
   const cream = material(0xf2d6a0);
   const warm = material(0xd99447);
   const earth = material(0xb96b40);
@@ -28,8 +28,8 @@ export function createClayLandmarks(place: (lat: number, lon: number, radius?: n
   const iron = material(0x8a5236);
   const green = material(0x579f8a);
   const gold = material(0xf6bd43);
-  const grass = clay(0x7fb52e, 0.24, 0.2);
-  const sand = clay(0xd99447, 0.24, 0.2);
+  const grass = clay(0x7fb52e, 0.29);
+  const sand = clay(0xd99447, 0.29);
   const moved: { root: THREE.Group; half: number; aside: Aside; caster: Caster }[] = [];
   const casters: Caster[] = [];
   const standing: { root: THREE.Group; size: number; caster: Caster }[] = [];

@@ -1,0 +1,127 @@
+// The sky behind the clay Earth: where things really are, in hours of right ascension and degrees of declination (2000).
+// Everything is drawn far bigger than it looks from here, or there would be nothing to see.
+
+/** The brightest stars, and enough others to make out the constellations: place, brightness (lower is brighter), colour. */
+export type Tint = 'blue' | 'white' | 'yellow' | 'orange' | 'red';
+const star = (tint: Tint, ...list: [hours: number, dec: number, magnitude: number][]) => list.map(([hours, dec, magnitude]) => ({ tint, hours, dec, magnitude }));
+export const STARS = [
+  ...star('blue', [5.242, -8.2, 0.1], [5.419, 6.35, 1.6], [5.533, -0.3, 2.2], [5.604, -1.2, 1.7], [5.679, -1.94, 1.8], [5.796, -9.67, 2.1], [6.752, -16.72, -1.5], [6.977, -28.97, 1.5],
+    [6.378, -17.96, 2], [7.402, -29.3, 2.4], [5.438, 28.61, 1.7], [3.136, 40.96, 2.1], [0.14, 29.09, 2.1], [0.221, 15.18, 2.8], [10.14, 11.97, 1.4], [13.42, -11.16, 1], [13.792, 49.31, 1.9],
+    [16.006, -22.62, 2.3], [16.091, -19.81, 2.6], [17.56, -37.1, 1.6], [18.921, -26.3, 2], [12.443, -63.1, 0.8], [12.795, -59.69, 1.25], [12.252, -58.75, 2.8], [14.064, -60.37, 0.6],
+    [8.159, -47.34, 1.8], [8.06, -40, 2.2], [1.629, -57.24, 0.5], [22.137, -46.96, 1.7], [20.427, -56.74, 1.9]),
+  ...star('white', [11.031, 56.38, 2.4], [11.897, 53.69, 2.4], [12.257, 57.03, 3.3], [12.9, 55.96, 1.8], [13.399, 54.93, 2.2], [0.153, 59.15, 2.3], [0.945, 60.72, 2.2], [1.43, 60.24, 2.7],
+    [1.907, 63.67, 3.4], [15.345, 71.83, 3], [7.577, 31.89, 1.6], [6.629, 16.4, 1.9], [5.992, 44.95, 1.9], [23.079, 15.21, 2.5], [11.818, 14.57, 2.1], [11.235, 20.52, 2.6], [15.578, 26.71, 2.2],
+    [18.616, 38.78, 0], [20.69, 45.28, 1.25], [19.75, 45.13, 2.9], [19.846, 8.87, 0.8], [17.582, 12.56, 2.1], [18.403, -34.38, 1.8], [19.044, -29.88, 2.6], [6.399, -52.7, -0.7], [9.22, -69.72, 1.7],
+    [22.961, -29.62, 1.2], [7.655, 5.22, 0.4]),
+  ...star('yellow', [2.53, 89.26, 2], [5.278, 46, 0.1], [3.405, 49.86, 1.8], [7.14, -26.39, 1.8], [20.371, 40.26, 2.2], [14.66, -60.83, -0.3], [17.622, -43, 1.9]),
+  ...star('orange', [11.062, 61.75, 1.8], [0.675, 56.54, 2.2], [14.845, 74.16, 2.1], [7.755, 28.03, 1.1], [4.599, 16.51, 0.9], [2.065, 42.33, 2.1], [21.736, 9.88, 2.4], [2.12, 23.46, 2],
+    [0.727, -17.99, 2], [10.333, 19.84, 2], [9.46, -8.66, 2], [14.261, 19.18, -0.05], [16.836, -34.29, 2.3], [18.35, -29.83, 2.7], [18.466, -25.42, 2.8], [20.77, 33.97, 2.5], [19.512, 27.96, 3.1],
+    [17.943, 51.49, 2.2], [14.111, -36.37, 2.1], [8.375, -59.51, 1.9], [9.133, -43.43, 2.2], [0.438, -42.31, 2.4], [16.811, -69.03, 1.9]),
+  ...star('red', [5.919, 7.41, 0.5], [1.162, 35.62, 2.1], [23.063, 28.08, 2.4], [3.038, 4.09, 2.5], [16.49, -26.43, 1], [12.519, -57.11, 1.6]),
+];
+
+export type Kind = 'spiral' | 'pinwheel' | 'barred' | 'wheel' | 'hat' | 'edge' | 'pair' | 'banded' | 'patchy' | 'cluster' | 'sisters' | 'cloud' | 'heart' | 'rose' | 'pillars' | 'eye' | 'butterfly' | 'tangle';
+export interface Wonder {
+  name: string; hours: number; dec: number; kind: Kind;
+  /** In globe radii, 75 of them away. */
+  size: number;
+  /** Tipped back, to the side, and turned, in degrees. */
+  lean: readonly [number, number, number];
+  /** Which set of colours it is rolled from. */
+  hue: 0 | 1 | 2;
+}
+const wonder = (name: string, hours: number, dec: number, kind: Kind, size: number, hue: 0 | 1 | 2 = 0, ...lean: number[]): Wonder => ({ name, hours, dec, kind, size, hue, lean: [lean[0] ?? 0, lean[1] ?? 0, lean[2] ?? 0] });
+/** Real galaxies, nebulae and clusters, picked to have some on every side and none on top of another. */
+export const WONDERS: Wonder[] = [
+  wonder('Andromeda Galaxy', 0.712, 41.27, 'spiral', 8.6, 0, -56, 0, 35),
+  wonder('Triangulum Galaxy', 1.564, 30.66, 'pinwheel', 4.6, 1, -34, 0, 20),
+  wonder('Cartwheel Galaxy', 0.628, -33.72, 'wheel', 6, 0, -28, 14),
+  wonder('Sculptor Galaxy', 0.793, -25.29, 'spiral', 4.6, 2, -62, 0, 55),
+  wonder('Small Magellanic Cloud', 0.877, -72.8, 'patchy', 4.2, 1, -10, 0, 200),
+  wonder('Pacman Nebula', 0.88, 56.6, 'cloud', 3.4, 1, 0, 0, 70),
+  wonder('Phantom Galaxy', 1.611, 15.78, 'pinwheel', 5.2, 0, -12, 10, 80),
+  wonder('Silver Sliver Galaxy', 2.376, 42.35, 'edge', 4.2, 0, 0, 0, 65),
+  wonder('Heart Nebula', 2.558, 61.45, 'heart', 4),
+  wonder('Squid Galaxy', 2.711, -0.01, 'spiral', 4.8, 1, -30, 0, 10),
+  wonder('Great Barred Spiral', 3.56, -36.14, 'barred', 5.2, 1, -38, 0, 50),
+  wonder('Barred spiral NGC 1300', 3.328, -19.41, 'barred', 6.4, 0, -35, 0, 20),
+  wonder('The Pleiades', 3.791, 24.11, 'sisters', 4.2),
+  wonder('California Nebula', 4.055, 36.42, 'cloud', 3.8, 2, 0, 0, 20),
+  wonder('Spanish Dancer Galaxy', 4.333, -54.94, 'spiral', 5.4, 2, -24, 0, 130),
+  wonder('Large Magellanic Cloud', 5.393, -69.76, 'patchy', 6.8, 0, -15, 10, 30),
+  wonder('Crab Nebula', 5.575, 22.01, 'tangle', 3.4, 0, 0, 0, 60),
+  wonder('Orion Nebula', 5.588, -5.39, 'cloud', 4.8),
+  wonder('Salt-and-Pepper Cluster', 5.873, 32.55, 'cluster', 2.8, 1),
+  wonder('Rosette Nebula', 6.53, 4.97, 'rose', 4.4),
+  wonder('Seagull Nebula', 7.08, -10.5, 'cloud', 3.8, 2, 0, 0, 110),
+  wonder('Spiral NGC 2403', 7.614, 65.6, 'pinwheel', 5, 2, -44, 0, 120),
+  wonder('Vela Supernova Remnant', 8.58, -45.8, 'tangle', 5.2, 1),
+  wonder('Beehive Cluster', 8.67, 19.67, 'cluster', 3.4),
+  wonder('Tiger’s Eye Galaxy', 9.367, 50.98, 'spiral', 5, 1, -50, 0, 60),
+  wonder('Barred spiral NGC 2903', 9.536, 21.5, 'barred', 4.6, 2, -46, 0, 15),
+  wonder('Spiral NGC 2997', 9.76, -31.19, 'pinwheel', 6.2, 1, -40, 0, 110),
+  wonder('Bode’s Galaxy', 9.926, 69.07, 'spiral', 5.8, 0, -46, 0, 150),
+  wonder('Ghost of Jupiter', 10.413, -18.64, 'eye', 2.8, 1),
+  wonder('Carina Nebula', 10.752, -59.87, 'cloud', 6.4, 1, 0, 0, 140),
+  wonder('Leo galaxy M66', 11.337, 12.99, 'barred', 5, 1, -48, 0, 80),
+  wonder('Antennae Galaxies', 12.031, -18.87, 'pair', 4.8),
+  wonder('Spiral M106', 12.316, 47.3, 'spiral', 4.6, 2, -52, 0, 15),
+  wonder('Mirror Galaxy', 12.382, 15.82, 'pinwheel', 4.6, 2, -16, 8),
+  wonder('Needle Galaxy', 12.606, 25.99, 'edge', 4.6, 1, 0, 0, -45),
+  wonder('Sombrero Galaxy', 12.667, -11.62, 'hat', 5.6, 0, -79),
+  wonder('Centaurus A', 13.425, -43.02, 'banded', 5, 0, 0, 0, 35),
+  wonder('Whirlpool Galaxy', 13.498, 47.2, 'spiral', 6.2, 0, -18, 12, 70),
+  wonder('Southern Pinwheel', 13.617, -29.87, 'pinwheel', 5.6, 0, -18),
+  wonder('Pinwheel Galaxy', 14.053, 54.35, 'pinwheel', 5, 1, -10, 6, 40),
+  wonder('Splinter Galaxy', 15.265, 56.33, 'edge', 4, 2, 0, 0, 25),
+  wonder('Rose Cluster', 15.31, 2.08, 'cluster', 4, 2),
+  wonder('Rho Ophiuchi clouds', 16.428, -23.45, 'cloud', 4.2, 2, 0, 0, 200),
+  wonder('Hercules Cluster', 16.695, 36.46, 'cluster', 4.4),
+  wonder('Star cluster M10', 16.952, -4.1, 'cluster', 3.2, 1),
+  wonder('Butterfly Nebula', 17.229, -37.1, 'butterfly', 4.6),
+  wonder('Star cluster NGC 6397', 17.678, -53.67, 'cluster', 3.6, 2),
+  wonder('Cat’s Eye Nebula', 17.975, 66.63, 'eye', 3.4, 1, 0, 0, 30),
+  wonder('Lagoon Nebula', 18.06, -24.39, 'cloud', 4.2, 1),
+  wonder('Eagle Nebula', 18.313, -13.8, 'pillars', 5.2, 0, 0, 0, -12),
+  wonder('Star cluster M22', 18.607, -23.9, 'cluster', 3),
+  wonder('Ring Nebula', 18.893, 33.03, 'eye', 3.6, 0, 0, 0, 20),
+  wonder('Spiral NGC 6744', 19.163, -63.86, 'barred', 6.6, 0, -42, 0, 15),
+  wonder('Dumbbell Nebula', 19.993, 22.72, 'butterfly', 3.6, 1, 0, 0, 40),
+  wonder('Fireworks Galaxy', 20.581, 60.15, 'pinwheel', 5.8, 0, -20, 0, 30),
+  wonder('Veil Nebula', 20.85, 30.7, 'tangle', 4.6, 2),
+  wonder('North America Nebula', 20.98, 44.3, 'cloud', 4.4),
+  wonder('Saturn Nebula', 21.07, -11.37, 'eye', 2.8, 2, 0, 0, 70),
+  wonder('Star cluster M15', 21.5, 12.17, 'cluster', 3.4),
+  wonder('Helix Nebula', 22.494, -20.84, 'eye', 5, 0, 0, 0, 130),
+  wonder('Spiral NGC 7331', 22.618, 34.42, 'spiral', 5.2, 1, -62, 0, -15),
+  wonder('Spiral NGC 7424', 22.955, -41.07, 'pinwheel', 5, 2, -26, 0, 60),
+  wonder('Propeller Galaxy', 23.08, 12.32, 'barred', 4.6, 2, -24, 0, 80),
+  wonder('Spiral NGC 7793', 23.963, -32.59, 'pinwheel', 3.8, 1, -40),
+  // The south of the sky, which is what hangs behind the Earth from North America, Europe and Asia.
+  wonder('Skull Nebula', 0.784, -11.87, 'eye', 3, 2),
+  wonder('Barred spiral NGC 1097', 2.772, -30.27, 'barred', 4.4, 2, -30, 0, 110),
+  wonder('Topsy Turvy Galaxy', 3.304, -66.5, 'barred', 4.4, 1, -20, 0, 40),
+  wonder('Spiral NGC 1792', 5.087, -37.98, 'spiral', 5, 1, -44, 0, 50),
+  wonder('Colliding galaxies NGC 2207', 6.273, -21.37, 'pair', 4.6, 0, 0, 0, 100),
+  wonder('Star cluster M48', 8.23, -5.75, 'cluster', 3.4, 1),
+  wonder('Diamond Cluster', 7.967, -60.75, 'cluster', 3.6, 2),
+  wonder('Skull and Crossbones Nebula', 7.873, -26.44, 'cloud', 4, 1, 0, 0, 30),
+  wonder('Bubble Galaxy', 11.097, -0.04, 'spiral', 4.2, 2, -50, 0, 75),
+  wonder('Frame Galaxy', 11.305, -32.81, 'spiral', 5.2, 0, -48, 0, 70),
+  wonder('Star cluster M68', 12.657, -26.74, 'cluster', 3),
+  wonder('Spiral NGC 5247', 13.634, -17.88, 'pinwheel', 4, 2, -14),
+  wonder('Blinking Galaxy', 14.749, 1.95, 'edge', 3.8, 0, 0, 0, 10),
+  wonder('Barred spiral NGC 5643', 14.544, -44.17, 'barred', 4, 1, -16, 0, 90),
+  wonder('Circinus Galaxy', 14.22, -65.34, 'spiral', 4.6, 2, -46, 0, 30),
+  wonder('Spiral NGC 5792', 14.973, -13, 'barred', 3.8, 0, -50, 0, 85),
+  wonder('Fighting Dragons of Ara', 16.67, -48.66, 'cloud', 4.4, 0, 0, 0, 60),
+  wonder('Star cluster M14', 17.627, -3.25, 'cluster', 3.2, 2),
+  wonder('Star cluster M55', 19.667, -30.96, 'cluster', 3.6, 1),
+  wonder('Barnard’s Galaxy', 19.749, -14.8, 'patchy', 3.8, 2, 0, 0, 90),
+  wonder('Spiral NGC 6907', 20.42, -24.8, 'barred', 4, 1, -24, 0, 30),
+  wonder('Condor Galaxy', 20.28, -70.77, 'barred', 5, 2, -40, 0, 65),
+  wonder('Ringed galaxy NGC 7049', 21.317, -48.56, 'hat', 4.4, 0, -62, 0, 25),
+  wonder('Spare Tyre Nebula', 21.99, -39.38, 'eye', 3, 1),
+  wonder('Star cluster M2', 21.56, -0.82, 'cluster', 3.2, 1),
+  wonder('Spiral NGC 7727', 23.665, -12.29, 'pinwheel', 4.4, 0, -20, 0, 15),
+];

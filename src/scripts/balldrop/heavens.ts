@@ -54,13 +54,24 @@ function moonPath(t: number) {
   ] as const;
 }
 
+/** How far off the Moon is, in kilometres. */
+function moonFar(t: number) {
+  const D = (297.8501921 + 445267.1114034 * t) * RAD;
+  const m = (134.9633964 + 477198.8675055 * t) * RAD;
+  return 385000.56 - 20905.36 * cos(m) - 3699.11 * cos(2 * D - m) - 2955.97 * cos(2 * D) - 569.93 * cos(2 * m) + 246.16 * cos(2 * D - 2 * m);
+}
+
 /** The point on Earth that each one is straight above, and where Jupiter's moons and Saturn's rings have got to. */
 export interface Heavens {
   above: Record<Body, { lat: number; lon: number }>;
   /** Io, Europa, Ganymede and Callisto: how far west of Jupiter, in Jupiters, and whether on this side of it. */
   moons: { west: number; front: boolean }[];
+  /** How far away each of them is now, in kilometres. */
+  far: Record<Exclude<Body, 'Sun'>, number>;
   /** How far Saturn's rings are open towards us, in degrees. */
   rings: number;
+  /** How far round the Earth has turned under the stars, in degrees. */
+  spun: number;
 }
 
 export function heavens(time: number): Heavens {
@@ -81,6 +92,7 @@ export function heavens(time: number): Heavens {
   const above = { Sun: fromEarth(-earth[0], -earth[1], -earth[2]) } as Heavens['above'];
   const [lon, lat] = moonPath(t).map(angle => angle * RAD) as [number, number];
   above.Moon = turn(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
+  const away = { Moon: moonFar(t) } as Heavens['far'];
   let rings = 0;
   for (const name of PLANETS) {
     let planet = around(name, t);
@@ -89,13 +101,14 @@ export function heavens(time: number): Heavens {
     planet = around(name, t - far * 0.0057755 / 36525);
     const [x, y, z] = [planet[0] - earth[0], planet[1] - earth[1], planet[2] - earth[2]];
     above[name] = fromEarth(x, y, z);
+    away[name] = hypot(x, y, z) * 149_597_870.7;
     if (name === 'Saturn') {
       // Which way its pole leans. Below 0 it is the south side of the rings that shows.
       const [node, lean] = [169.508 * RAD, 28.075 * RAD];
       rings = asin((sin(lean) * (cos(node) * y - sin(node) * x) - cos(lean) * z) / hypot(x, y, z)) / RAD;
     }
   }
-  return { above, moons: jupiterMoons(d), rings };
+  return { above, moons: jupiterMoons(d), far: away, rings, spun: spun % 360 };
 }
 
 /** Jean Meeus's short method for Jupiter's four big moons. */

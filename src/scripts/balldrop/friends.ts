@@ -100,8 +100,8 @@ const letter = () => merged([roll(0.05, 0.05, 0.34, 8).rotateZ(Math.PI / 2).tran
 /** `place` turns a latitude and longitude into a direction, and `ground` says how high the land is there. */
 export function createFriends(place: (lat: number, lon: number) => THREE.Vector3, ground: (lat: number, lon: number) => number, still: boolean) {
   const group = new THREE.Group();
-  const painted = paintedClay(0.5, 0.05);
-  const pale = clay(0xffffff, 0.5, 0.03, 0, 0.5);
+  const painted = paintedClay(0.6);
+  const pale = clay(0xffffff, 0.6);
   pale.vertexColors = true;
   const zed = letter();
   const casters: Caster[] = [];

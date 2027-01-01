@@ -3,58 +3,46 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-/** The pale clay picture every model is worked from. The globe fills it in once it has loaded. */
-export const strokes: { value: THREE.Texture } = { value: new THREE.Texture() };
+/** Smooth clay with a few sharp creases: how it slopes in red and green, and in blue how much light gets in. The globe fills it in too. */
+export const sheet: { value: THREE.Texture } = { value: new THREE.Texture() };
+/** For a shader: how the smooth clay slopes at a point, pressed on from three sides, and how open it is there. */
+export const SHEET = `
+  uniform sampler2D sheet;
+  vec3 sheetSlope(vec3 p, vec3 w, out float open) {
+    vec3 x = texture2D(sheet, p.zy).rgb, y = texture2D(sheet, p.xz + 0.37).rgb, z = texture2D(sheet, p.xy + 0.61).rgb;
+    open = x.b * w.x + y.b * w.y + z.b * w.z;
+    x.rg = x.rg * 2.0 - 1.0; y.rg = y.rg * 2.0 - 1.0; z.rg = z.rg * 2.0 - 1.0;
+    return w.x * vec3(0.0, -x.g, x.r) + w.y * vec3(y.r, 0.0, -y.g) + w.z * vec3(z.r, -z.g, 0.0);
+  }
+  vec3 threeSides(vec3 n, float sharp) { vec3 w = pow(abs(n), vec3(sharp)); return w / (w.x + w.y + w.z); }`;
 
 /**
- * Presses the thumb strokes of the clay picture into a plain material: into its colour and, as relief, into its light.
- * `grain` is how many times the picture repeats over one unit of the model, `deep` how far the strokes go in, in
- * units of the model, `foot` how far up from its base shade gathers, and `mark` how dark the strokes are drawn.
+ * Works a plain material over as smooth clay: clean between its creases, and darker down in them. `grain` is how many
+ * sheets go over one unit of the model, `foot` how far up from its base shade gathers, and `deep` how hard it is pressed.
  */
-export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain: number, deep: number, foot = 0, mark = 1.3): T {
+export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain: number, foot = 0, deep = 0.9): T {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { strokes, grain: { value: grain }, deep: { value: deep }, foot: { value: foot }, mark: { value: mark } });
+    Object.assign(shader.uniforms, { sheet, grain: { value: grain }, deep: { value: deep }, foot: { value: foot } });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vKnead; varying vec3 vKneadFace; varying float vKneadSize;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKnead; varying vec3 vKneadFace; varying mat3 vKneadTurn;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vKnead = position; vKneadFace = normal;
-        mat4 kneaded = modelMatrix;
+        mat4 kneaded = modelViewMatrix;
         #ifdef USE_INSTANCING
-          kneaded = modelMatrix * instanceMatrix;
+          kneaded = modelViewMatrix * instanceMatrix;
         #endif
-        vKneadSize = length(kneaded[1].xyz);`);
+        vKneadTurn = mat3(normalize(kneaded[0].xyz), normalize(kneaded[1].xyz), normalize(kneaded[2].xyz));`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D strokes; uniform float grain; uniform float deep; uniform float foot; uniform float mark;
-        varying vec3 vKnead; varying vec3 vKneadFace; varying float vKneadSize;
-        // The strokes at a point, pressed on from three sides.
-        float stroke(vec3 p, vec3 w) {
-          float sum = 0.0;
-          if (w.x > 0.02) sum += texture2D(strokes, p.zy).g * w.x;
-          if (w.y > 0.02) sum += texture2D(strokes, p.xz + 0.37).g * w.y;
-          if (w.z > 0.02) sum += texture2D(strokes, p.xy + 0.61).g * w.z;
-          return sum / 0.7 - 1.0;
-        }`)
+        uniform float grain; uniform float deep; uniform float foot; varying vec3 vKnead; varying vec3 vKneadFace; varying mat3 vKneadTurn;${SHEET}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 kneadWeight = pow(abs(normalize(vKneadFace)), vec3(5.0));
-        kneadWeight /= kneadWeight.x + kneadWeight.y + kneadWeight.z;
-        kneadWeight = max(kneadWeight - 0.02, 0.0); kneadWeight /= kneadWeight.x + kneadWeight.y + kneadWeight.z;
-        vec3 kneadAt = vKnead * grain;
-        float kneadHere = stroke(kneadAt, kneadWeight);
-        diffuseColor.rgb *= clamp(1.0 + mark * kneadHere, 0.65, 1.15);
+        float kneadOpen;
+        vec3 kneadSlope = sheetSlope(vKnead * grain, threeSides(normalize(vKneadFace), 5.0), kneadOpen);
+        // Less light down in the creases, and the colour is deeper there.
+        diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0 + 0.5 * (1.0 - kneadOpen))) * mix(1.0, kneadOpen, 0.9 * min(1.0, deep));
         if (foot > 0.0) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, foot, vKnead.y));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          // Relief from the same strokes, in the size the model is drawn.
-          vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition);
-          float across = stroke(kneadAt + dFdx(kneadAt), kneadWeight) - kneadHere;
-          float along = stroke(kneadAt + dFdy(kneadAt), kneadWeight) - kneadHere;
-          vec3 rx = cross(sy, normal); vec3 ry = cross(normal, sx);
-          float area = dot(sx, rx);
-          vec3 tip = (across * rx + along * ry) * deep * vKneadSize * (area < 0.0 ? -1.0 : 1.0) / max(abs(area), 1e-12);
-          tip *= min(1.0, 0.75 / max(length(tip), 0.001));
-          normal = normalize(normal - tip);
-        }`);
+        normal = normalize(normal - vKneadTurn * kneadSlope * deep);`);
   };
   // Materials with the same settings can share a program; the settings themselves are uniforms.
   material.customProgramCacheKey = () => 'clayey';
@@ -62,8 +50,8 @@ export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain:
 }
 
 /** Clay of one colour. */
-export const clay = (color: THREE.ColorRepresentation, grain = 0.24, deep = 0.2, foot = 0, mark = 1.3) =>
-  clayey(new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0 }), grain, deep, foot, mark);
+export const clay = (color: THREE.ColorRepresentation, grain = 0.3, foot = 0) =>
+  clayey(new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0 }), grain, foot);
 
 /** Pushes a shape about a little, as hands do, and smooths its shading over. */
 export function kneaded(geometry: THREE.BufferGeometry, amount = 0.02, wave = 1) {
@@ -147,8 +135,8 @@ export function merged(parts: THREE.BufferGeometry[]) {
 }
 
 /** The clay that wears the colours painted on a model. */
-export function paintedClay(grain = 0.3, deep = 0.12) {
-  const material = clay(0xffffff, grain, deep);
+export function paintedClay(grain = 0.36) {
+  const material = clay(0xffffff, grain);
   material.vertexColors = true;
   return material;
 }

@@ -14,18 +14,20 @@ import { createFlock } from './flock';
 import { createFriends } from './friends';
 import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
-import { createPlanets, type PlanetView } from './planets';
+import { createPlanets, type Name, type PlanetView } from './planets';
 import { createSky } from './sky';
-import { clayey, strokes } from './clay-stuff';
+import { clayey, sheet as smoothSheet } from './clay-stuff';
 import { createClouds } from './clouds';
 import { createPokes } from './pokes';
 import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { friends as friendList, type Act } from '../../data/calm';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
-import { aimGround, CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { createSpace } from './space';
 
 const RAD = Math.PI / 180;
+const { clamp, lerp } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Matches the texture wrapping of THREE.SphereGeometry, so coordinates land on the right pixels. */
@@ -75,6 +77,8 @@ export interface GlobeOptions {
   stops: Stop[];
   onPick: (stop: Stop) => void;
   onDrag: () => void;
+  /** They are off to a planet or a galaxy. */
+  onVisit: () => void;
   /** One of the tiny friends was tapped. */
   onFriend: (index: number) => void;
   /** One of the cats was petted. */
@@ -86,7 +90,7 @@ export interface DropState { progress: number; arrived: boolean; out: boolean }
 
 export type Look = 'real' | 'clay';
 
-export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onCat }: GlobeOptions) {
+export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFriend, onCat }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x02040a);
@@ -98,7 +102,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   const uniforms = {
     dayMap: { value: new THREE.Texture() }, nightMap: { value: new THREE.Texture() }, sun: { value: new THREE.Vector3(1, 0, 0) },
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
-    handMarks: { value: new THREE.Texture() },
+    handMarks: { value: new THREE.Texture() }, sheet: smoothSheet,
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
     coastClay: { value: new THREE.Texture() }, slateClay: { value: new THREE.Texture() }, forestClay: { value: new THREE.Texture() },
@@ -147,6 +151,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   let feet: ClayProps['feet'] = {};
   const standing = (stop: Stop) => (look === 'clay' ? feet[stop.id] ?? 1 + CLAY_GROUND : 1);
   let bright = false;
+  // How much of what is behind the globe is space, from 0 to 1, rather than a daytime sky.
+  let dark = 1;
 
   const sky = new Float32Array(1800 * 3);
   for (let i = 0; i < sky.length; i += 3) new THREE.Vector3().randomDirection().multiplyScalar(60).toArray(sky, i);
@@ -155,7 +161,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   const stars = new THREE.PointsMaterial({ color: 0x9fb4d8, size: 1.4, sizeAttenuation: false });
   const starField = new THREE.Points(skyGeometry, stars);
   scene.add(camera, starField);
-  let backdrop: ReturnType<typeof createBackdrop> | null = null;
+  let space: ReturnType<typeof createSpace> | null = null;
   let props: THREE.Group | null = null;
   let landmarks: ReturnType<typeof createClayLandmarks> | null = null;
   let herd: ReturnType<typeof createHerd> | null = null;
@@ -204,7 +210,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   const steelMast = new THREE.CylinderGeometry(0.0009, 0.0016, POLE, 8).translate(0, POLE / 2, 0);
   const clayMast = mast();
   const steel = new THREE.MeshStandardMaterial({ color: 0xcfd8e8, metalness: 0.6, roughness: 0.35 });
-  const rolledClay = clayey(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 11, 0.0045);
+  const rolledClay = clayey(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 13);
   const masts = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(steelMast, steel, stops.length);
   masts.frustumCulled = false;
   scene.add(masts);
@@ -294,12 +300,33 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   const goal = { lat: 20, lon: -40, distance: 2.4, swing: 0 };
   let zoom = 1;
   let free = false;
+  // A trip to a planet or a galaxy and back: where to (null for the Earth), from which pose, and how much of the way is done.
+  const trip = { to: null as string | null, from: new THREE.Vector3(), facing: new THREE.Quaternion(), done: 1, near: 1, spin: new THREE.Vector2(), swung: new THREE.Vector2(), held: null as string | null };
+  function travel(to: string | null) {
+    if (to === trip.to) return;
+    trip.from.copy(camera.position);
+    trip.facing.copy(camera.quaternion);
+    trip.done = still ? 1 : 0;
+    trip.to = to;
+    if (!to) return;
+    trip.held = to;
+    trip.near = 1;
+    trip.spin.set(0, 0);
+    trip.swung.set(0, 0);
+    onVisit();
+  }
   let farthest = 2.4;
 
   const pointers = new Map<number, { x: number; y: number }>();
   let travelled = 0;
   // `render` holds it to what the look allows.
   const clampZoom = (value: number) => Math.min(60, Math.max(0.4, value));
+  /** Closer or further away. Backing right off from a planet brings you home. */
+  function pull(by: number) {
+    if (!trip.to) { zoom = clampZoom(zoom * by); return; }
+    trip.near = Math.max(0.5, trip.near * by);
+    if (trip.near > 2.8) travel(null);
+  }
   canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -315,7 +342,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     if (other) {
       const before = Math.hypot(last.x - other.x, last.y - other.y);
       const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-      if (after > 0) zoom = clampZoom(zoom * before / after);
+      if (after > 0) pull(before / after);
+    } else if (travelled > 4 && trip.to) {
+      // It turns under the finger.
+      trip.spin.x += dx * 0.009;
+      trip.spin.y = clamp(trip.spin.y + dy * 0.009, -1.1, 1.1);
     } else if (travelled > 4) {
       if (!free) { Object.assign(goal, view); free = true; onDrag(); }
       // The ground follows the finger, whichever way the camera is turned.
@@ -333,7 +364,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    zoom = clampZoom(zoom * Math.exp(event.deltaY * 0.0012));
+    pull(Math.exp(event.deltaY * 0.0012));
   }, { passive: false });
 
   const facing = (point: THREE.Vector3) => point.clone().normalize().dot(camera.position.clone().sub(point)) > 0;
@@ -343,6 +374,15 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   }
   function pick(event: PointerEvent) {
     const box = canvas.getBoundingClientRect();
+    if (trip.to) {
+      caster.setFromCamera(new THREE.Vector2((event.clientX - box.left) / width * 2 - 1, 1 - (event.clientY - box.top) / height * 2), camera);
+      const found = planets?.poke(caster.ray, performance.now());
+      // The Earth in the background takes you home.
+      if (!found && caster.ray.intersectSphere(ground, new THREE.Vector3())) { travel(null); return; }
+      const next = found ?? space?.poke(caster.ray, performance.now());
+      if (next) travel(next);
+      return;
+    }
     let best: Stop | null = null;
     let nearest = 20;
     stops.forEach((stop, index) => {
@@ -378,7 +418,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     const { ray } = caster;
     const bottom = ray.intersectSphere(ground, new THREE.Vector3());
     let limit = bottom ? bottom.distanceTo(ray.origin) + 0.02 : 1 + view.distance;
-    if (!bottom && planets?.poke(ray, now)) return;
+    const far = bottom ? null : planets?.poke(ray, now) ?? space?.poke(ray, now);
+    if (far) { if (!party) travel(far); return; }
     if (cats?.poke(ray, limit + 0.03, now) != null) { onCat(); return; }
     const friend = friends?.poke(ray, limit + 0.03, now);
     if (friend != null) { onFriend(friend); return; }
@@ -415,6 +456,45 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     camera.setViewOffset(width, height, 0, Math.min(covered, height * 0.46) / 2, width, height);
   }
 
+  /** Moves the camera along on its trip, from the view of the Earth it has just been given. Answers how much of the way out it is. */
+  function visit(delta: number) {
+    if (!trip.to && trip.done >= 1) { trip.held = null; return 0; }
+    trip.done = Math.min(1, trip.done + delta / 2.6);
+    const share = THREE.MathUtils.smootherstep(trip.done, 0, 1);
+    trip.swung.lerp(trip.to ? trip.spin : new THREE.Vector2(), still ? 1 : 1 - Math.exp(-delta * 9));
+    const planet = trip.to ? planets?.spot(trip.to) : null;
+    const there = planet ?? (trip.to ? space?.spot(trip.to) : null);
+    if (there) {
+      const half = Math.min(20 * RAD, Math.atan(Math.tan(20 * RAD) * camera.aspect));
+      const across = half * (planet ? 0.56 : 0.72);
+      const back = there.size * there.wide / Math.sin(across);
+      const out = there.at.clone().normalize();
+      const from = new THREE.Vector3();
+      if (planet) {
+        // With the Earth just beside it, further off: to the right of it, or above it on a tall screen.
+        const reach = there.at.length();
+        const beside = across / there.wide + Math.asin(1 / (reach + back * 0.9)) * 0.95 + 0.05;
+        const swing = beside + Math.asin(Math.min(0.96, back * Math.sin(beside) / reach));
+        const east = new THREE.Vector3().crossVectors(UP, out).normalize();
+        const north = new THREE.Vector3().crossVectors(out, east);
+        const [x, y] = camera.aspect < 1 ? [0.35, 0.94] : [0.9, 0.44];
+        from.copy(out).multiplyScalar(Math.cos(swing)).addScaledVector(east, x * Math.sin(swing)).addScaledVector(north, y * Math.sin(swing));
+      } else from.copy(out).negate();
+      camera.position.copy(there.at).addScaledVector(from, back * trip.near);
+      camera.up.copy(UP);
+      camera.lookAt(there.at);
+    }
+    if (share < 1) {
+      const [end, turned] = [camera.position.clone(), camera.quaternion.clone()];
+      const clear = Math.min(1.8, lerp(trip.from.length(), end.length(), share));
+      camera.position.lerpVectors(trip.from, end, share);
+      // Round the Earth, not through it.
+      if (camera.position.length() < clear) camera.position.addScaledVector(camera.up, 0.001).setLength(clear);
+      camera.quaternion.slerpQuaternions(trip.facing, turned, share);
+    }
+    return trip.to ? share : 1 - share;
+  }
+
   function loadClay() {
     const tileNames = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest', 'sand', 'glacial'] as const;
     clayLoading ??= Promise.all([
@@ -423,7 +503,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       loader.loadAsync(`${base}clay-trees.webp`),
       loader.loadAsync(`${base}party.webp`),
       handmade ? loader.loadAsync(`${base}clay-hand-marks.webp`) : Promise.resolve(null),
-    ]).then(([[shape, laid, ...pictures], data, sheet, party, marks]) => {
+      loader.loadAsync(`${base}clay-smooth.webp`),
+    ]).then(([[shape, laid, ...pictures], data, sheet, party, marks, smooth]) => {
+      smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
+      smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      smoothSheet.value = smooth;
       if (marks) {
         marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
         marks.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -452,7 +536,6 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       uniforms.shapeMap.value = shape!;
       uniforms.mixMap.value = laid!;
       for (const name of tileNames) uniforms[`${name}Clay`].value = tiles[name];
-      strokes.value = tiles.snow;
       // The pins, pole and ball are rolled from the pale clay, tinted.
       for (const { clay } of pinLooks) clay.map = tiles.snow;
       feet = data.feet;
@@ -510,10 +593,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
         if (model) { model.visible = false; scene.add(model); }
         return model;
       });
-      backdrop = createBackdrop();
-      backdrop.mesh.visible = planets!.group.visible = clayEarth.visible = props.visible = false;
-      camera.add(backdrop.mesh, planets!.group);
-      scene.add(clayEarth, props);
+      space = createSpace(still);
+      space.group.visible = planets!.group.visible = clayEarth.visible = props.visible = false;
+      camera.add(planets!.group);
+      scene.add(space.group, clayEarth, props);
     }).catch(error => { clayLoading = null; throw error; });
     return clayLoading;
   }
@@ -525,11 +608,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     realEarth.visible = air.visible = !clay;
     if (clayEarth) clayEarth.visible = clay;
     if (props) props.visible = clay;
-    if (backdrop) backdrop.mesh.visible = clay;
+    if (space) space.group.visible = clay;
     if (planets) planets.group.visible = clay;
     if (!clay) bright = false;
-    lamp.intensity = clay ? 2.3 : 1.5;
-    glow.intensity = clay ? 1.7 : 0.6;
+    lamp.intensity = clay ? 2.75 : 1.5;
+    glow.intensity = clay ? 1.15 : 0.6;
     ballMaterial.map = clay ? uniforms.snowClay.value : null;
     ballMaterial.needsUpdate = true;
     masts.geometry = clay ? clayMast : steelMast;
@@ -624,10 +707,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       if (next === 'clay') await loadClay();
       if (wanted === next) apply(next);
     },
-    get free() { return free; },
+    get free() { return free || Boolean(trip.to); },
+    /** Whether they are at, or on the way to or from, somewhere off the Earth. */
+    get away() { return Boolean(trip.to) || trip.done < 1; },
     /** Whether the backdrop is pale, so lettering over it should be dark. */
     get bright() { return bright; },
-    recenter() { free = false; zoom = 1; },
+    recenter() { if (trip.to) { travel(null); return; } free = false; zoom = 1; },
     /** From 0 to 1, how close you are to a place: 1 is right over it and low down. */
     near(lat: number, lon: number) {
       const away = onGlobe(view.lat, view.lon).angleTo(onGlobe(lat, lon)) / RAD;
@@ -638,6 +723,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       // Off from America, so that the balls land with Europe in view.
       if (on && !party) goal.lon = -88;
       party = on;
+      if (on) { trip.to = trip.held = null; trip.done = 1; }
       uniforms.dance.value.x = still ? 0 : dancing;
     },
     /** Clay odds and ends coming down round a place: see `createPile`. */
@@ -698,11 +784,17 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     },
     /** Volcanoes that are active today. */
     setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
-    /** The planet or volcano just poked: its name, and the spot on the screen just above it. */
+    /** The planet, galaxy or volcano being visited or just poked: its name, and the spot on the screen just above it. */
     named() {
       const now = performance.now();
-      const found = look === 'clay' && (volcanoes?.named(now) ?? planets?.named(now));
-      return found ? { name: found.name, ...project(found.top) } : null;
+      const there = look === 'clay' && trip.to ? planets?.spot(trip.to) ?? space?.spot(trip.to) : null;
+      if (there) {
+        if (trip.done < 0.75) return null;
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        return { name: trip.to!, far: above?.far[trip.to as Name], ...project(there.at.addScaledVector(up, there.size * 1.1)) };
+      }
+      const found = look === 'clay' && (volcanoes?.named(now) ?? planets?.named(now) ?? space?.named(now));
+      return found ? { name: found.name, far: undefined, ...project(found.top) } : null;
     },
     /** Where every ball is, in the order of `stops`. */
     setDrops(next: DropState[]) { states = next; },
@@ -797,11 +889,18 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       camera.position.copy(target).addScaledVector(target, Math.cos(tilt) * view.distance).addScaledVector(ahead, -Math.sin(tilt) * view.distance);
       camera.up.copy(ahead);
       camera.lookAt(target.clone().multiplyScalar(1 + 0.035 * Math.sin(tilt)));
+      const seen = visit(delta);
+      // Nothing is that near when you are further up, and what is far off is told apart better for it.
+      camera.near = clamp(view.distance * 0.1, 0.01, 0.2) * (seen ? 0.4 : 1);
+      camera.updateProjectionMatrix();
+      // How far back it all looks from there: the whole Earth, with the planets round it.
+      const pulled = lerp(view.distance, Math.max(view.distance, farthest * 2.3), seen);
       lamp.position.copy(camera.position);
       if (look === 'clay') {
         // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
         uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(ahead, 0.55).addScaledVector(right, -0.65).normalize();
+        if (seen) uniforms.key.value.lerp(new THREE.Vector3(-0.65, 0.55, 0.85).applyQuaternion(camera.quaternion).normalize(), seen).normalize();
         lamp.position.copy(uniforms.key.value).multiplyScalar(10);
         aimGround(uniforms.facing.value, uniforms.reach, camera.position);
         landmarks?.update(grown());
@@ -820,7 +919,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
         }
         volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
         const daylight = target.dot(uniforms.sun.value);
-        if (backdrop) bright = backdrop.update(camera.aspect, daylight);
+        if (space) {
+          dark = space.update(now, delta, above?.spun ?? 0, daylight, pulled, uniforms.dance.value, trip.held ? { name: trip.held, spin: trip.swung } : null);
+          bright = dark < 0.5;
+        }
         swimmers?.update(now, grown(), uniforms.dance.value);
         flyers?.update({ now, grown: grown(), dance: uniforms.dance.value });
       }
@@ -830,8 +932,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       camera.updateMatrixWorld();
       if (look === 'clay') {
         planets?.update({
-          now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: view.distance, whole: farthest,
-          daylight: target.dot(uniforms.sun.value), dance: uniforms.dance.value, sky: above, cover,
+          now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: pulled, whole: farthest,
+          dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung } : null,
         });
       }
       placeDrops(delta);

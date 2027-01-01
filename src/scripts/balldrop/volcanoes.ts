@@ -111,8 +111,8 @@ interface Standing extends Loose {
  */
 export function createVolcanoes(place: (lat: number, lon: number) => THREE.Vector3, ground: (lat: number, lon: number) => number, stops: THREE.Vector3[], still: boolean) {
   const group = new THREE.Group();
-  const painted = paintedClay(0.32, 0.1);
-  const hot = clay(0xff5a14, 0.4, 0.08);
+  const painted = paintedClay(0.38);
+  const hot = clay(0xff5a14, 0.48);
   hot.emissive.set(0xff3000);
   hot.emissiveIntensity = 0.5;
   hot.side = THREE.DoubleSide;
@@ -126,7 +126,7 @@ export function createVolcanoes(place: (lat: number, lon: number) => THREE.Vecto
   const cones = SHAPES.map(shape => instanced(model(shape), painted, MOST));
   const lavas = SHAPES.map(shape => instanced(lavaModel(shape === 'shield'), hot, MOST));
   const pebble = kneaded(new THREE.IcosahedronGeometry(1, 3), 0.07, 1.1);
-  const smoke = instanced(pebble, clay(0xffffff, 0.5, 0.05, 0, 0.9), MOST * PUFFS);
+  const smoke = instanced(pebble, clay(0xffffff, 0.6), MOST * PUFFS);
   const blobs = instanced(pebble, hot, MOST * BLOBS);
   const tint = new THREE.Color();
   for (let i = 0; i < MOST * PUFFS; i++) smoke.setColorAt(i, tint.set(0x8f8688).lerp(new THREE.Color(0xd8cfca), (i * 0.618) % 1));
