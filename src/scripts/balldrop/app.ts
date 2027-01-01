@@ -434,7 +434,7 @@ function update() {
   // Close in for the drop, then slowly back to take in the whole show.
   const back = Math.min(1, Math.max(0, (-remaining - 5000) / (show * 0.45)));
   const cats = petting ? globe.cats() : null;
-  if (visiting) globe.aim(visiting, 0.4);
+  if (visiting) globe.aim(visiting, talk.closeness);
   else if (cats) globe.aim(cats, 0.19);
   else globe.aim(featured, exploring && mode === 'follow' ? 1.5 : previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
   globe.drop(featured, progress);

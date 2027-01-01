@@ -9,6 +9,8 @@ import type { Heavens } from './heavens';
 import type { Hour } from './weather';
 import type { Eruption } from './eruptions';
 import { createCats } from './cats';
+import { createEyelids } from './eyelids';
+import { createFlock } from './flock';
 import { createFriends } from './friends';
 import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
@@ -19,6 +21,7 @@ import { createClouds } from './clouds';
 import { createPokes } from './pokes';
 import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
+import { friends as friendList, type Act } from '../../data/calm';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
 import { aimGround, CLAY_GROUND, clayFragment, clayVertex, createBackdrop, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
 
@@ -169,6 +172,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
   let volcanoes: ReturnType<typeof createVolcanoes> | null = null;
   let eruptions: Eruption[] = [];
   let friends: ReturnType<typeof createFriends> | null = null;
+  // What one of them is acting out with the visitor.
+  let acting: { index: number; act: Act } | null = null;
+  let flock: ReturnType<typeof createFlock> | null = null;
+  let eyelids: ReturnType<typeof createEyelids> | null = null;
   let cats: ReturnType<typeof createCats> | null = null;
   // Of the drops and landmarks, which move about.
   let shade: ReturnType<typeof createShadows> | null = null;
@@ -475,8 +482,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       volcanoes.setEruptions(eruptions);
       props.add(volcanoes.group);
       friends = createFriends(onGlobe, ground, still);
-      props.add(friends.group);
-      cats = createCats(onGlobe, ground, bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })), still);
+      flock = createFlock(ground, still);
+      eyelids = createEyelids(still);
+      props.add(friends.group, flock.group);
+      cats = createCats(onGlobe, ground, [
+        ...bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })),
+        // They keep off whoever is hopping by, too.
+        ...friendList.map(({ lat, lon }, index) => ({ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) })),
+      ], still);
       props.add(cats.group);
       flyers = createSky(1 + CLAY_GROUND, still);
       planets = createPlanets(still);
@@ -490,7 +503,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
       data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
       // Each drop has its base, its pole and its ball.
-      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length);
+      shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length);
       props.add(ranges.mesh, woods.mesh, shade.mesh);
       clayDrops = stops.map(stop => {
         const model = stop.image ? null : createClayDrop(stop.object);
@@ -599,7 +612,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
       sign.scale.setScalar(0.075 * size);
     });
     masts.instanceMatrix.needsUpdate = true;
-    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends && cats) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
+    if (look === 'clay' && landmarks && herd && flyers && volcanoes && friends && cats && flock) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
   let clock = performance.now();
@@ -671,7 +684,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
     cats() { return look === 'clay' ? cats?.where() ?? null : null; },
     /** The tiny friends: see friends.ts. */
     settle(index: number, asleep: boolean) { friends?.settle(index, asleep); },
-    breathe(index: number, full: number) { friends?.breathe(index, full); },
+    /** What one is acting out with the visitor, or null once they are done. */
+    perform(index: number, act: Act | null) {
+      if (acting && acting.index !== index) friends?.perform(acting.index, null);
+      friends?.perform(index, act);
+      acting = act && { index, act };
+    },
+    /** How far the visitor's eyes are closed, from 0 to 1. */
+    get lids() { return look === 'clay' ? eyelids?.shut ?? 0 : 0; },
     /** Just above a friend's head on the screen, or null when it is round the back, or the clay world isn't up. */
     friendAt(index: number, up: { lat: number; lon: number }) {
       return look === 'clay' && friends && facing(onGlobe(up.lat, up.lon)) ? { ...project(friends.above(index)), asleep: friends.asleep(index) } : null;
@@ -785,6 +805,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
         clouds?.update(now, camera.position, target, uniforms.dance.value, wandering);
         cats?.update(now, delta, camera.position, grown(), uniforms.dance.value);
         friends?.update(now, delta, camera.position, grown(), uniforms.dance.value);
+        if (friends && flock && eyelids) {
+          const { index, act } = acting ?? { index: 0, act: null };
+          const near = friendList[index]!.near;
+          const counting = act?.show === 'flock';
+          if (counting) { const { root, foot, size } = friends.spot(index); flock.meet(index, near, root, foot, size); }
+          flock.update(counting ? act!.passed : null, Boolean(act?.numbered), delta);
+          eyelids.update(act?.show === 'eyelids' ? act : null, near, camera.aspect, delta);
+        }
         volcanoes?.update(now, camera.position, uniforms.dance.value, stop => Math.max(0, risen[stop]!));
         const daylight = target.dot(uniforms.sun.value);
         if (backdrop) bright = backdrop.update(camera.aspect, daylight);
@@ -833,7 +861,15 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onFriend, onC
         flash.sprite.material.opacity = 1 - THREE.MathUtils.smoothstep(flash.age, flash.life - 0.5, flash.life);
         flash.sprite.material.alphaTest = 0.25 * flash.sprite.material.opacity;
       }
-      renderer.render(scene, camera);
+      const blink = look === 'clay' && eyelids && eyelids.shut > 0 ? eyelids : null;
+      // With your eyes closed there is no world to draw.
+      if (!blink || blink.shut < 1) renderer.render(scene, camera);
+      if (blink) {
+        renderer.autoClear = blink.shut === 1;
+        renderer.clearDepth();
+        renderer.render(blink.scene, blink.camera);
+        renderer.autoClear = true;
+      }
     },
   };
 }

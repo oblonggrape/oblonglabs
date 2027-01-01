@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { friends, lasts, stepAt, techniques } from '../../data/calm.ts';
+import { animals, friends, lasts, stepAt, techniques, worded } from '../../data/calm.ts';
 import { volcanoes } from '../../data/volcanoes.ts';
 import { readEruptions } from './eruptions.ts';
 import { ACROSS, readCover, stirring, towers, UP } from './weather.ts';
@@ -51,9 +51,28 @@ test('every exercise runs from start to finish, and every friend has one', () =>
     }
     assert.equal(stepAt(technique, long + 0.01), null);
   }
-  const breath = techniques.find(({ id }) => id === 'square')!;
-  assert.ok(stepAt(breath, 3.99)!.breath > 0.99 && stepAt(breath, 6)!.breath === 1 && stepAt(breath, 11.99)!.breath < 0.01);
+  const breath = techniques.find(({ id }) => id === '4-7-8')!;
+  assert.deepEqual(breath.steps.slice(0, 3).map(({ breath, seconds }) => [breath, seconds]), [['in', 4], ['hold', 7], ['out', 8]]);
+  assert.ok(stepAt(breath, 3.99)!.breath > 0.99 && stepAt(breath, 9)!.breath === 1 && stepAt(breath, 18.99)!.breath < 0.01);
   for (const { teaches } of friends) assert.ok(techniques.some(({ id }) => id === teaches), teaches);
+});
+
+test('ten go by, and then your eyes are closed', () => {
+  const count = techniques.find(({ id }) => id === 'count')!;
+  assert.equal(stepAt(count, 3.9)!.passed, 0);
+  assert.ok(stepAt(count, 4 + 2.5)!.passed === 0.5 && stepAt(count, lasts(count) - 12)!.passed === 10);
+  const eyelids = techniques.find(({ id }) => id === 'eyelids')!;
+  assert.equal(stepAt(eyelids, 0)!.lids, 0);
+  assert.ok(stepAt(eyelids, 6)!.lids === 1 && stepAt(eyelids, lasts(eyelids) - 0.01)!.lids === 1);
+});
+
+test('everybody counts the animals of where they live', () => {
+  for (const { near } of friends) for (const { name, intro, steps, end } of techniques)
+    for (const text of [name, intro, end, ...steps.map(({ say }) => say)]) assert.doesNotMatch(worded(text, near), /[{}]|\ba [aeiou]/);
+  const inAfrica = friends.filter(({ lat, lon }) => lat > 12 && lat < 32 && lon > -18 && lon < 35);
+  assert.ok(inAfrica.length && inAfrica.every(({ near }) => near === 'camel'));
+  assert.equal(worded('One {one}, two {many}', 'camel'), 'One camel, two camels');
+  for (const { near } of friends) assert.ok(near in animals);
 });
 
 test('volcanoes are on the map, once each', () => {

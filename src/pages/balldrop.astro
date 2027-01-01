@@ -149,6 +149,18 @@ const description = 'A year-round ball drop. Follow midnight around the globe.';
   .talk .close {position:absolute;top:4px;right:4px;width:40px;height:40px;padding:0;border:0;background:none;color:#5c5470;font-size:22px;line-height:1;cursor:pointer;}
   /* The world dims while you settle down. */
   main.hush canvas {filter:brightness(.66) saturate(.92);}
+  main.hush.watch canvas {filter:brightness(.88);}
+  /* And with your eyes closed there is only the back of your eyelids, and a voice. */
+  main.lids canvas {filter:none;}
+  main :is(header,.panel,.label) {transition:opacity 1.2s;}
+  main.lids :is(header,.panel,.label,.memento) {opacity:0;pointer-events:none;}
+  main.lids .talk {top:auto;bottom:max(28px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#3d2b4d;color:#f4e6d6;box-shadow:inset 0 2px 1px rgb(255 235 220 / .16),inset 0 -5px 7px rgb(20 8 34 / .35);}
+  main.lids .talk {animation:lull .8s .9s both;}
+  @keyframes lull {from {opacity:0;}}
+  main.lids .talk::after {display:none;}
+  main.lids .talk :is(.words b,.note,.close) {color:#d9bfd0;}
+  main.lids .talk .bar {background:rgb(255 235 220 / .14);}
+  main.lids .talk .bar::after {background:#a883b4;}
   .memento {position:absolute;top:0;left:0;display:grid;padding:10px 8px 4px;border:0;background:none;cursor:pointer;}
   .memento[hidden] {display:none;}
   .memento img {grid-area:1/1;width:46px;height:auto;filter:drop-shadow(0 2px 3px rgb(10 14 50 / .55));transition:transform .2s;}
