@@ -1,6 +1,6 @@
 // Soft shadows on the clay ground, thrown away from the studio light by everything standing on it.
 import * as THREE from 'three';
-import { common, poking } from './clay';
+import { AFTER_GROUND, common, multiplies, poking, shadeOver } from './clay';
 
 /** What throws a shadow: where it stands, how wide it is, how tall, and how far off the ground it hangs. */
 export interface Caster { up: THREE.Vector3; wide: number; tall: number; lift?: number }
@@ -20,12 +20,13 @@ const vertex = `
     float slope = min(level / max(high, 0.2), 1.3);
     // A round patch, drawn out on the side away from the light as far as the thing is tall.
     float ahead = max(position.x, 0.0);
-    float along = position.x * spot.w + (rise.y + ahead * rise.x) * slope;
-    float aside = position.y * spot.w * (1.0 - 0.5 * ahead * step(0.0001, rise.x));
+    float wide = spot.w * 1.3;
+    float along = position.x * wide + (rise.y + ahead * rise.x) * slope;
+    float aside = position.y * wide * (1.0 - 0.4 * ahead * step(0.0001, rise.x));
     vec3 at = normalize(dir + away * along + cross(dir, away) * aside);
     float ground = textureLod(shapeMap, uvOf(at), 1.6).r * SPAN + LOW - poked(at) * pokeDeep;
     vec4 seen = viewMatrix * vec4(at * (1.0 + ground), 1.0);
-    seen.xyz *= 1.0 - 0.0022 / length(seen.xyz);
+    seen.xyz *= 1.0 - 0.003 / length(seen.xyz);
     vSpot = position.xy;
     vDark = spot.w > 0.0 ? smoothstep(0.1, 0.4, high) / (1.0 + rise.y * 9.0) : 0.0;
     gl_Position = projectionMatrix * seen;
@@ -34,9 +35,11 @@ const vertex = `
 const fragment = `
   uniform float strength;
   varying vec2 vSpot; varying float vDark;
+  ${shadeOver}
   void main() {
-    gl_FragColor = vec4(0.012, 0.022, 0.075, strength * vDark * (1.0 - smoothstep(0.3, 1.0, length(vSpot))));
-    #include <colorspace_fragment>
+    // Deepest where it touches, and it fades away with no edge to it.
+    float off = dot(vSpot, vSpot);
+    gl_FragColor = shadeOver(strength * vDark * max(0.0, 0.72 * exp(-2.6 * off) + 0.5 * exp(-9.0 * off) - 0.053));
   }`;
 
 /** A patch of `sides` corners and `rings` rings, one unit in radius. */
@@ -61,7 +64,7 @@ function patch(sides: number, rings: number) {
 
 type Shared = Record<'shapeMap' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep', THREE.IUniform>;
 
-export function createShadows(shared: Shared, count: number, { sides = 24, rings = 4, strength = 0.5 } = {}) {
+export function createShadows(shared: Shared, count: number, { sides = 24, rings = 4, strength = 0.95 } = {}) {
   const geometry = patch(sides, rings);
   const spot = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
   const rise = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
@@ -71,11 +74,10 @@ export function createShadows(shared: Shared, count: number, { sides = 24, rings
   const { shapeMap, key, pokes, pokeWide, pokeDeep } = shared;
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms: { shapeMap, key, pokes, pokeWide, pokeDeep, strength: { value: strength } },
-    vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: vertex, fragmentShader: fragment, side: THREE.DoubleSide, ...multiplies,
   }));
   mesh.frustumCulled = false;
-  // Before the pictures of balls and fireworks, which are see-through too.
-  mesh.renderOrder = -0.5;
+  mesh.renderOrder = AFTER_GROUND;
   return {
     mesh,
     set(index: number, { up, wide, tall, lift = 0 }: Caster) {

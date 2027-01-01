@@ -1,7 +1,7 @@
 // The modelling-clay look: a raised clay globe with little mountains and trees, on a plain studio backdrop.
 // scripts/balldrop-clay.mjs makes its maps.
 import * as THREE from 'three';
-import { SHEET } from './clay-stuff';
+import { SHEET, sheet as smoothSheet } from './clay-stuff';
 
 /** Ground lower than this is the shore or the water, as a share of the globe's radius. Animals turn back there. */
 export const SHORE = 0.0075;
@@ -26,7 +26,7 @@ export interface ClayProps {
   pasture: { south: number; west: number; step: number; columns: number; heights: number[] };
 }
 
-type Moving = Record<'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
+type Moving = Record<'shapeMap' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
 
 // LOW and SPAN are the numbers the heights are packed with in scripts/balldrop-clay.mjs.
 export const common = `
@@ -67,18 +67,32 @@ export const overhead = `
     return vec2((sky.r - (1.0 - min(parted, gathered)) * 0.9 - CUT) / (1.0 - CUT), sky.g - 0.502);
   }`;
 
-// Soft studio light from over the left shoulder, with the waxy sheen of plasticine.
+// Soft studio light from over the left shoulder, on clay as matte as it comes: nothing glints, the light wraps round
+// every form, and the shade is a deeper tone of the clay's own colour.
 export const studio = `
   uniform vec3 key;
   vec3 shine(vec3 albedo, vec3 normal, float shadow) {
     vec3 view = normalize(cameraPosition - vWorld);
     float facing = dot(normal, key);
-    float towards = clamp((facing + 0.2) / 1.2, 0.0, 1.0);
-    // Bluer and deeper in the shade. Together they stay near 1, or pale clay would burn out to plain white.
-    vec3 soft = mix(vec3(0.19, 0.19, 0.32), vec3(0.43, 0.43, 0.45), facing * 0.5 + 0.5);
-    vec3 lit = albedo * (soft + vec3(0.76, 0.72, 0.65) * towards * shadow);
-    return lit + 0.04 * pow(max(dot(normal, normalize(key + view)), 0.0), 16.0) * shadow;
+    float seen = max(dot(normal, view), 0.0);
+    float towards = clamp((facing + 0.28) / 1.28, 0.0, 1.0);
+    // A rough surface scatters light back the way it came, which flattens it a little (Oren and Nayar's model).
+    float back = dot(key, view) - facing * seen;
+    towards *= 0.9 + 0.22 * back / (back > 0.0 ? max(max(facing, seen), 0.25) : 1.0);
+    float lit = clamp(towards, 0.0, 1.0) * shadow;
+    // Together they stay near 1, or pale clay would burn out to plain white.
+    vec3 soft = mix(vec3(0.27, 0.26, 0.325), vec3(0.47, 0.465, 0.47), facing * 0.5 + 0.5);
+    return pow(albedo, vec3(1.0 + 0.16 * (1.0 - lit))) * (soft + vec3(0.74, 0.71, 0.65) * lit);
   }`;
+
+/**
+ * A shadow laid over the clay deepens the colour under it and never paints over it. Shadows are drawn straight after
+ * the ground and before whatever stands on it, or they would climb up its feet: see AFTER_GROUND.
+ */
+export const shadeOver = `
+  vec4 shadeOver(float dark) { return vec4(vec3(0.34, 0.36, 0.47) * dark, dark); }`;
+export const AFTER_GROUND = -2;
+export const multiplies = { depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true } as const;
 
 /** How far around a point the ground's height is blended, in globe radii. */
 const BLEND = '0.0042';
@@ -179,6 +193,22 @@ export const clayFragment = `
   ${pressed}
   ${poking}
   ${overhead}
+  // Where one clay meets another, a thumb has dragged the one over the other: the edge follows the strokes.
+  float thumbed(float amount, float strokes) {
+    return mix(amount, smoothstep(0.24, 0.76, amount + strokes * 1.5 * amount * (1.0 - amount)), 0.75);
+  }
+
+  // A map read along smooth curves instead of from square to square, whose corners show up close as the teeth of a comb.
+  vec4 curved(sampler2D map, vec2 uv, float lod) {
+    vec2 size = vec2(textureSize(map, int(lod)));
+    vec2 at = uv * size - 0.5; vec2 f = fract(at); at -= f;
+    vec2 a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, d = f * f * f / 6.0;
+    vec2 b = 2.0 / 3.0 - f * f + 0.5 * f * f * f;
+    vec2 low = a + b, high = 1.0 - low;
+    vec2 from = (at - 0.5 + b / low) / size, to = (at + 1.5 + d / high) / size;
+    return mix(mix(textureLod(map, to, lod), textureLod(map, vec2(from.x, to.y), lod), low.x),
+               mix(textureLod(map, vec2(to.x, from.y), lod), textureLod(map, from, lod), low.x), low.y);
+  }
 
   void main() {
     vec3 dir = normalize(vWorld);
@@ -193,12 +223,18 @@ export const clayFragment = `
     dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
     vec4 shape = textureGrad(shapeMap, uv, dx, dy);
     vec4 laid = textureGrad(mixMap, uv, dx, dy);
-    float lod = max(0.0, log2(max(length(dx * vec2(4096.0, 2048.0)), length(dy * vec2(4096.0, 2048.0)))));
+    float magnified = log2(max(length(dx * vec2(4096.0, 2048.0)), length(dy * vec2(4096.0, 2048.0))));
+    float lod = max(0.0, magnified);
 
     // How far inland this is, in pixels of the map, which keeps the coast crisp up close.
     float inland = (shape.g * 255.0 - 128.0) / 16.0;
     // The map counts whole squares, so up close a slanting coast is a staircase. Averaged in a circle, it is smooth.
     float close = 1.0 - smoothstep(1.0, 2.2, lod);
+    float curvy = 1.0 - smoothstep(2.6, 4.0, lod);
+    if (curvy > 0.0) {
+      shape = mix(shape, curved(shapeMap, uv, lod), curvy);
+      laid = mix(laid, curved(mixMap, uv, lod), curvy);
+    }
     float rounded = 0.0;
     vec2 circle = vec2(0.0036) / vec2(2.0 * PI * max(length(dir.xz), 0.05), PI);
     if (close > 0.0 && abs(inland) < 5.0) {
@@ -221,6 +257,8 @@ export const clayFragment = `
     vec2 du = vec2(e / (2.0 * PI * ring), 0.0); vec2 dv = vec2(0.0, e / PI);
     vec3 slope = (east * (textureLod(shapeMap, uv + du, lod).r - textureLod(shapeMap, uv - du, lod).r)
       + north * (textureLod(shapeMap, uv + dv, lod).r - textureLod(shapeMap, uv - dv, lod).r)) * SPAN / (2.0 * e);
+    if (curvy > 0.0) slope = mix(slope, (east * (curved(shapeMap, uv + du, lod).r - curved(shapeMap, uv - du, lod).r)
+      + north * (curved(shapeMap, uv + dv, lod).r - curved(shapeMap, uv - dv, lod).r)) * SPAN / (2.0 * e), curvy);
 
     // The sides of a thumbprint.
     float dent = 0.0;
@@ -231,6 +269,8 @@ export const clayFragment = `
       slope += off * near * 2.0 * pokeDeep / (pokeWide * pokeWide);
     }
 
+    // From afar the land is calmer, as the eye rests on whole shapes and not on every dent.
+    slope *= mix(1.0, 0.8, smoothstep(0.6, 2.4, lod));
     vec3 normal = normalize(dir - slope * 1.15);
 
     // Soft shadow from the clay standing between here and the light.
@@ -241,16 +281,21 @@ export const clayFragment = `
     across /= level;
     float shade = 0.0;
     for (int i = 1; i <= 5; i++) {
-      float step_ = 0.0026 * float(i);
-      float there = textureLod(shapeMap, uvOf(normalize(dir + across * step_)), max(lod, 1.0)).r * SPAN + LOW;
-      shade = max(shade, smoothstep(0.0, 0.0025, there - here - step_ * climb));
+      // The further off what stands in the way, the softer the edge of its shadow.
+      float step_ = 0.0027 * float(i);
+      float there = textureLod(shapeMap, uvOf(normalize(dir + across * step_)), max(lod, 0.8 + 0.3 * float(i))).r * SPAN + LOW;
+      shade = max(shade, smoothstep(-0.0004, 0.0019 + 0.16 * step_, there - here - step_ * climb) * (1.0 - 0.07 * float(i)));
     }
 
     // Your clay, a tile about a fifth of the way from the equator to the pole across.
     vec3 p = dir * 2.8 + vec3(0.37, 0.61, 0.19); vec3 px = dFdx(p); vec3 py = dFdy(p);
     float ice = 1.0 - laid.a;
-    float yellow = max(laid.r * 2.0 - 1.0, 0.0);
-    float woods = max(1.0 - laid.r * 2.0, 0.0) * (1.0 - ice);
+    // Your green clay again, closer to: its strokes lighten and darken the land up close, and even out from afar.
+    float strokes = dot(clay(landClay, p * 3.3 + 0.19, px * 3.3, py * 3.3, dir, weight), vec3(0.3, 0.6, 0.1)) / 0.341 - 1.0;
+    strokes *= 1.0 - 0.6 * smoothstep(0.6, 2.4, lod);
+    float yellow = thumbed(max(laid.r * 2.0 - 1.0, 0.0), strokes);
+    float woods = mix(max(1.0 - laid.r * 2.0, 0.0), thumbed(max(1.0 - laid.r * 2.0, 0.0), strokes), 0.5) * (1.0 - ice);
+    float stony = thumbed(laid.g, strokes);
     // The sea is one broad sheet: bigger strokes than on land, and calmer.
     // Its finest lines are rubbed out, up close too, for a clean surface between the creases.
     vec3 rubbed = vec3(0.0035);
@@ -258,14 +303,16 @@ export const clayFragment = `
 
     vec3 ground = clay(landClay, p, px, py, dir, weight) * vec3(1.08, 1.06, 1.8);
     // The forest clay is pressed on smaller than the rest, so its puffs read as treetops.
-    if (woods > 0.004) ground = mix(ground, clay(forestClay, p * 1.8, px * 1.8, py * 1.8, dir, weight) * vec3(3.0, 2.4, 1.8), woods);
+    if (woods > 0.004) ground = mix(ground, clay(forestClay, p * 1.8, px * 1.8, py * 1.8, dir, weight) * vec3(5.0, 3.5, 2.0), woods * 0.85);
     if (yellow > 0.004) {
       vec3 dry = clay(dryClay, p, px, py, dir, weight) * vec3(1.1, 1.3, 2.2);
-      if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.85 * laid.b);
+      if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.85 * thumbed(laid.b, strokes));
       ground = mix(ground, dry, yellow);
     }
-    if (laid.g > 0.004) ground = mix(ground, clay(rockClay, p, px, py, dir, weight), laid.g);
-    ground = mix(ground, blue * 0.92, shape.b);
+    if (stony > 0.004) ground = mix(ground, clay(rockClay, p, px, py, dir, weight), stony);
+    // A river is a length of blue pressed in: a clean edge close to, with a seam along it.
+    float river = mix(shape.b, smoothstep(0.34, 0.62, shape.b), close);
+    ground = mix(ground * (1.0 - 0.4 * close * smoothstep(0.02, 0.34, shape.b)), blue * 0.96, river);
     if (ice > 0.004) {
       vec3 frost = clay(snowClay, p, px, py, dir, weight);
       // Blue where the ice meets the water.
@@ -282,17 +329,35 @@ export const clayFragment = `
     sea *= mix(vec3(0.34, 0.4, 0.56), vec3(1.0), smoothstep(0.0, 5.5, -inland));
     vec3 color = mix(sea, ground, land);
     // Shade collects in the creases, where the clay is lower than what surrounds it.
-    float hollow = (textureLod(shapeMap, uv, lod + 3.0).r - textureLod(shapeMap, uv, lod).r) * SPAN;
-    color *= 1.0 - 0.3 * clamp(hollow / 0.004, 0.0, 1.0) * land;
+    float low = textureLod(shapeMap, uv, lod).r;
+    float hollow = clamp((textureLod(shapeMap, uv, lod + 3.0).r - low) * SPAN / 0.004, 0.0, 1.0);
+    float valley = clamp((textureLod(shapeMap, uv, max(lod, 1.0) + 4.6).r - low) * SPAN / 0.007, 0.0, 1.0);
+    float shut = (0.55 * hollow + 0.45 * valley) * land;
+    color = pow(color, vec3(1.0 + 0.22 * shut)) * (1.0 - 0.24 * shut);
     color *= 1.0 - 0.22 * clamp(dent, 0.0, 1.0);
+    color *= 1.0 + strokes * mix(0.15, 0.4, land) * (1.0 - 0.6 * ice);
     // The shadow of the clouds, thrown away from the light.
-    if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.56, 0.6, 0.74), smoothstep(-0.16, 0.14, cloudAt(normalize(dir + across * 0.03), 1.5).x));
+    if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.55, 0.57, 0.67), smoothstep(-0.24, 0.2, cloudAt(normalize(dir + across * 0.03), 1.5).x));
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
     color *= 1.0 + 0.05 * grain;
     // Smooth clay, with a few sharp creases in it.
     float open; vec3 worked = sheetSlope(dir * 3.1 + 0.2, weight, open);
     normal = normalize(normal - (worked - dir * dot(dir, worked)) * mix(0.34, 0.42, land));
     color *= mix(1.0, open, 0.6);
+    // Nearer to, the smaller marks of the same hands come up out of it.
+    if (close > 0.01) {
+      float nearly; vec3 small = sheetSlope(dir * 10.3 + 0.47, weight, nearly);
+      normal = normalize(normal - (small - dir * dot(dir, small)) * mix(0.16, 0.34, land) * close);
+      color *= mix(1.0, nearly, mix(0.3, 0.55, land) * close);
+      // And right down by it, the finest: the strokes of a fingertip.
+      float nearest = 1.0 - smoothstep(-2.2, -0.4, magnified);
+      if (nearest > 0.01) {
+        float fine = dot(clay(landClay, p * 11.0 + 0.43, px * 11.0, py * 11.0, dir, weight), vec3(0.3, 0.6, 0.1)) / 0.341 - 1.0;
+        vec3 tiny = sheetSlope(dir * 29.0 + 0.11, weight, nearly);
+        normal = normalize(normal - (tiny - dir * dot(dir, tiny)) * mix(0.1, 0.24, land) * nearest);
+        color *= (1.0 + fine * mix(0.08, 0.26, land) * nearest) * mix(1.0, nearly, mix(0.15, 0.4, land) * nearest);
+      }
+    }
     // The ball darkens as it turns away, as in a studio photograph.
     color *= mix(0.74, 1.0, smoothstep(0.0, 0.55, dot(dir, normalize(cameraPosition - vWorld))));
 
@@ -301,14 +366,18 @@ export const clayFragment = `
   }`;
 
 const propVertex = `
-  uniform vec2 dance;
+  uniform sampler2D shapeMap; uniform vec2 dance;
   varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade;
+  ${common}
   ${poking}
+  float groundAt(vec3 dir) { return textureLod(shapeMap, uvOf(dir), 2.0).r * SPAN; }
   void main() {
     vec3 outward = normalize(instanceMatrix[3].xyz);
     float push = poked(outward);
     float squash = clamp(push, -0.6, 1.2) + dance.x * 0.3 * sin(dance.y + float(gl_InstanceID) * 2.1);
     vec4 world = modelMatrix * instanceMatrix * vec4(position * vec3(1.0 + 0.3 * squash, 1.0 - 0.55 * squash, 1.0 + 0.3 * squash), 1.0);
+    // Its foot is pressed on all round, downhill as well, so it never hangs over the edge of what it stands on.
+    world.xyz += outward * clamp(groundAt(normalize(world.xyz)) - groundAt(outward), -0.016, 0.004) * (1.0 - smoothstep(0.0, 0.75, position.y));
     // It goes down with the ground.
     world.xyz -= outward * push * pokeDeep;
     vWorld = world.xyz;
@@ -322,6 +391,7 @@ const propVertex = `
 const propFragment = `
   uniform sampler2D body; uniform sampler2D snowClay; uniform float snowLine; uniform vec3 tint;
   varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade;
+  ${SHEET}
   ${studio}
   ${pressed}
   void main() {
@@ -331,10 +401,20 @@ const propFragment = `
     vec3 p = vWorld * 11.0; vec3 px = dFdx(p); vec3 py = dFdy(p);
     // The snow runs down in fat fingers.
     float drip = 0.34 * pow(max(cos(atan(vShape.x, vShape.z) * 5.0), 0.0), 2.0);
-    vec3 albedo = vShape.y > snowLine - drip ? clay(snowClay, p, px, py, dir, weight) : clay(body, p, px, py, dir, weight) * tint * vShade;
+    float over = vShape.y - snowLine + drip;
+    float crisp = max(fwidth(over), 0.004);
+    float snow = smoothstep(-crisp, crisp, over);
+    vec3 face = normalize(vFace);
+    // The same smooth, creased clay as the ground.
+    float open; vec3 worked = sheetSlope(vWorld * 15.0 + 0.31, threeSides(face, 5.0), open);
+    // The snow is a thick piece of its own: it rolls over at its edge, and shades the rock just under it.
+    float brim = snow * (1.0 - smoothstep(0.0, 0.13, over));
+    vec3 normal = normalize(face - worked * 0.8 - dir * 0.55 * brim);
+    vec3 rocky = clay(body, p, px, py, dir, weight) * tint * vShade * mix(0.6, 1.0, smoothstep(0.0, 0.12, -over));
+    vec3 albedo = mix(rocky, clay(snowClay, p, px, py, dir, weight), snow) * mix(1.0, open, 0.75);
     // Darker where it meets the ground.
-    albedo *= mix(0.68, 1.0, smoothstep(0.0, 0.55, vShape.y));
-    gl_FragColor = vec4(shine(albedo, normalize(vFace), 1.0), 1.0);
+    albedo *= mix(0.76, 1.0, smoothstep(-0.2, 0.55, vShape.y));
+    gl_FragColor = vec4(shine(albedo, normal, 1.0), 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -350,7 +430,7 @@ function shaded(geometry: THREE.BufferGeometry, shade: (index: number) => number
 // The trees are your pictures of them, stood up facing you.
 const treeVertex = `
   attribute float kind; uniform vec2 dance;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound;
   ${poking}
   void main() {
     vRise = position.y;
@@ -372,6 +452,8 @@ const treeVertex = `
     float beat = dance.y + float(gl_InstanceID) * 0.7;
     float squash = clamp(push, -0.6, 1.2) + dance.x * 0.25 * sin(beat);
     vec2 beside = vec2(up.y, -up.x);
+    // Lit as if it were round.
+    vRound = vOut + transpose(mat3(viewMatrix)) * vec3(beside * position.x * 1.7, 0.45);
     vec2 offset = (beside * (position.x * (1.0 + 0.35 * squash) + position.y * dance.x * 0.3 * sin(beat * 0.5)) + up * position.y * (1.0 - 0.6 * squash)) * size;
     at.xy += offset;
     // Each one is brought forward along the line of sight as a whole, so the ground doesn't cut into it and
@@ -384,7 +466,7 @@ const treeVertex = `
 
 const treeFragment = `
   uniform sampler2D sheet;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound;
   ${studio}
   void main() {
     vec4 picture = texture2D(sheet, vUv);
@@ -393,29 +475,39 @@ const treeFragment = `
     if (edge < 0.05) discard;
     // Darker down among the trunks, as it is inside a forest.
     vec3 albedo = picture.rgb / max(picture.a, 0.001) * vShade * mix(0.72, 1.05, smoothstep(0.05, 0.55, vRise));
-    gl_FragColor = vec4(shine(albedo, vOut, 1.0), min(edge, 1.0));
+    gl_FragColor = vec4(shine(albedo, normalize(vRound), 1.0), min(edge, 1.0));
     #include <colorspace_fragment>
   }`;
 
-/** A mound drawn up into a peak, with fat ridges twisting down to a spreading foot. */
+/** A mound drawn up into a peak, with fat ridges twisting down to a spreading foot, and rounded over at the tip. */
 function mountain() {
-  const geometry = new THREE.CylinderGeometry(0.12, 1, 1.5, 28, 10).translate(0, 0.75, 0);
+  // How far up each row of corners is. The lowest carries the slope on into the ground, so the foot never shows an edge.
+  const rows = [-0.24, -0.1, 0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.77, 0.83, 0.88, 0.92, 0.955, 0.98, 0.994, 1];
+  const SIDES = 84;
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, SIDES, rows.length - 1, true);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
   const ridges: number[] = [];
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const up = position.getY(i) / 1.5;
-    const angle = Math.atan2(x, z);
+    const up = rows[Math.round((position.getY(i) + 0.5) * (rows.length - 1))]!;
+    const angle = Math.atan2(position.getX(i), position.getZ(i));
     const ridge = Math.cos(angle * 7 + up * 2.6);
-    // How far out this corner was on the plain cone, then the same on the new outline.
-    const share = Math.hypot(x, z) / (1 - 0.88 * up);
-    const radius = share * (0.13 + 0.87 * (1 - up) ** 1.25) * (1 + 0.24 * ridge * (1 - up) ** 0.5) * (up > 0.62 ? 1.12 : 1);
-    position.setXYZ(i, Math.sin(angle) * radius, position.getY(i), Math.cos(angle) * radius);
+    // It spreads out at the foot, as clay does when it is pressed down onto more clay.
+    const lean = 0.13 + 0.82 * (1 - Math.max(0, up)) ** 1.25 + 0.16 * Math.exp(-7 * up);
+    const tip = Math.sqrt(Math.max(0.0004, 1 - (Math.max(0, up - 0.86) / 0.14) ** 2));
+    const radius = lean * (1 + 0.2 * ridge * Math.min(1, 1 - up) ** 0.5 * THREE.MathUtils.smoothstep(up, -0.3, 0.12)) * (1 + 0.12 * THREE.MathUtils.smoothstep(up, 0.5, 0.72)) * tip;
+    position.setXYZ(i, Math.sin(angle) * radius, up * 1.5, Math.cos(angle) * radius);
     ridges.push(ridge);
   }
   geometry.computeVertexNormals();
-  return shaded(geometry, i => 0.86 + 0.24 * ridges[i]!);
+  // Where the sheet of it meets itself, both edges lean the same way, or there would be a seam.
+  const normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (let row = 0; row < rows.length; row++) {
+    const [first, last] = [row * (SIDES + 1), row * (SIDES + 1) + SIDES];
+    a.fromBufferAttribute(normal, first).add(b.fromBufferAttribute(normal, last)).normalize();
+    for (const i of [first, last]) normal.setXYZ(i, a.x, a.y, a.z);
+  }
+  return shaded(geometry, i => 0.92 + 0.16 * ridges[i]!);
 }
 
 export interface ClayTiles {
@@ -428,8 +520,8 @@ const TREE = 0.0135;
 
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
 export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, shared: Moving, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
-  const { key, pokes, pokeWide, pokeDeep, dance } = shared;
-  const moving = { key, pokes, pokeWide, pokeDeep, dance };
+  const { shapeMap, key, pokes, pokeWide, pokeDeep, dance } = shared;
+  const moving = { shapeMap, key, pokes, pokeWide, pokeDeep, dance };
   const group = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();
@@ -441,7 +533,7 @@ export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Text
   const range = (body: THREE.Texture, tint: number, snow: number, grey: number) => {
     const list = data.peaks.filter(peak => peak[4] === snow && peak[5] === grey);
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...moving, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snow ? 1.02 : 9 }, tint: { value: new THREE.Vector3(tint, tint, tint) } },
+      uniforms: { ...moving, sheet: smoothSheet, body: { value: body }, snowClay: { value: tiles.snow }, snowLine: { value: snow ? 1.02 : 9 }, tint: { value: new THREE.Vector3(tint, tint, tint) } },
       vertexShader: propVertex, fragmentShader: propFragment, vertexColors: true,
     });
     const mesh = new THREE.InstancedMesh(rock, material, list.length);

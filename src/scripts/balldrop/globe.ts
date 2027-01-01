@@ -18,18 +18,20 @@ import { createVolcanoes } from './volcanoes';
 import { createPile } from './pile';
 import { createPlanets, type Name, type PlanetView } from './planets';
 import { createSky } from './sky';
-import { clayey, sheet as smoothSheet } from './clay-stuff';
+import { clayey, sheet as smoothSheet, smudges } from './clay-stuff';
 import { createClouds } from './clouds';
 import { createPokes } from './pokes';
 import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { friends as friendList, type Act } from '../../data/calm';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
-import { aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { AFTER_GROUND, aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
 import { createSpace } from './space';
 
 const RAD = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
+/** How far above a planet's ground you can come, in its own radii. */
+const LANDED = 0.2;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Matches the texture wrapping of THREE.SphereGeometry, so coordinates land on the right pixels. */
@@ -205,7 +207,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let zoom = 1;
   let free = false;
   // A trip to a planet or a galaxy and back: where to (null for the Earth), from which pose, and how much of the way is done.
-  const trip = { to: null as string | null, from: new THREE.Vector3(), facing: new THREE.Quaternion(), done: 1, near: 1, spin: new THREE.Vector2(), swung: new THREE.Vector2(), held: null as string | null };
+  // `near` is how far off it is, where 1 shows the whole of it, and `close` runs up to 1 as you come down to its ground.
+  const trip = { to: null as string | null, from: new THREE.Vector3(), facing: new THREE.Quaternion(), frame: new THREE.Quaternion(), done: 1, near: 1, least: 0.5, close: 0, spin: new THREE.Vector2(), swung: new THREE.Vector2(), held: null as string | null };
   function travel(to: string | null) {
     if (to === trip.to) return;
     trip.from.copy(camera.position);
@@ -224,11 +227,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   const pointers = new Map<number, { x: number; y: number }>();
   let travelled = 0;
   // `render` holds it to what there is to see.
-  const clampZoom = (value: number) => Math.min(60, Math.max(0.4, value));
+  const clampZoom = (value: number) => Math.min(60, Math.max(0.1, value));
   /** Closer or further away. Backing right off from a planet brings you home. */
   function pull(by: number) {
     if (!trip.to) { zoom = clampZoom(zoom * by); return; }
-    trip.near = Math.max(0.5, trip.near * by);
+    trip.near = Math.max(trip.least, trip.near * by);
     if (trip.near > 2.8) travel(null);
   }
   canvas.addEventListener('pointerdown', event => {
@@ -249,8 +252,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       if (after > 0) pull(before / after);
     } else if (travelled > 4 && trip.to) {
       // It turns under the finger.
-      trip.spin.x += dx * 0.009;
-      trip.spin.y = clamp(trip.spin.y + dy * 0.009, -1.1, 1.1);
+      const pace = 0.009 * Math.min(1, trip.near);
+      trip.spin.x += dx * pace;
+      trip.spin.y = clamp(trip.spin.y + dy * pace, -1.35, 1.35);
     } else if (travelled > 4) {
       if (!free) { Object.assign(goal, view); free = true; onDrag(); }
       // The ground follows the finger, whichever way the camera is turned.
@@ -371,19 +375,40 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const back = there.size * there.wide / Math.sin(across);
       const out = there.at.clone().normalize();
       const from = new THREE.Vector3();
+      camera.up.copy(UP);
       if (planet) {
-        // With the Earth just beside it, further off: to the right of it, or above it on a tall screen.
-        const reach = there.at.length();
-        const beside = across / there.wide + Math.asin(1 / (reach + back * 0.9)) * 0.95 + 0.05;
-        const swing = beside + Math.asin(Math.min(0.96, back * Math.sin(beside) / reach));
+        // How far up it is, in the planet's own radii.
+        const whole = back / planet.size - 1;
+        const high = whole * trip.near;
+        trip.least = LANDED / whole;
+        trip.close = 1 - THREE.MathUtils.smoothstep(high, LANDED, 2.2);
+        // With the Earth just beside it, further off: to the right of it, or above it on a tall screen. On the way
+        // down it goes round to where the Earth hangs over the horizon.
+        const reach = planet.at.length();
+        const beside = across / planet.wide + Math.asin(1 / (reach + back * 0.9)) * 0.95 + 0.05;
+        const swing = lerp(beside + Math.asin(Math.min(0.96, back * Math.sin(beside) / reach)), 1.36, trip.close);
         const east = new THREE.Vector3().crossVectors(UP, out).normalize();
         const north = new THREE.Vector3().crossVectors(out, east);
-        const [x, y] = camera.aspect < 1 ? [0.35, 0.94] : [0.9, 0.44];
-        from.copy(out).multiplyScalar(Math.cos(swing)).addScaledVector(east, x * Math.sin(swing)).addScaledVector(north, y * Math.sin(swing));
-      } else from.copy(out).negate();
-      camera.position.copy(there.at).addScaledVector(from, back * trip.near);
-      camera.up.copy(UP);
-      camera.lookAt(there.at);
+        const turned = lerp(camera.aspect < 1 ? 0.36 : 1.12, camera.aspect < 1 ? 0.12 : 0.5, trip.close);
+        from.copy(out).multiplyScalar(Math.cos(swing)).addScaledVector(east, Math.sin(turned) * Math.sin(swing)).addScaledVector(north, Math.cos(turned) * Math.sin(swing));
+        camera.position.copy(planet.at).add(from);
+        camera.lookAt(planet.at);
+        trip.frame.copy(camera.quaternion);
+        // Straight down from afar, and tipped up towards the horizon by the ground, as on the Earth.
+        const ahead = UP.clone().applyQuaternion(trip.frame);
+        const tilt = 1.1 * trip.close;
+        const foot = planet.at.clone().addScaledVector(from, planet.size * planet.ground);
+        camera.position.copy(foot).addScaledVector(from, Math.cos(tilt) * high * planet.size).addScaledVector(ahead, -Math.sin(tilt) * high * planet.size);
+        camera.up.copy(ahead);
+        camera.lookAt(foot.addScaledVector(from, 0.05 * Math.sin(tilt) * planet.size));
+      } else {
+        from.copy(out).negate();
+        trip.least = 0.5;
+        trip.close = 0;
+        camera.position.copy(there.at).addScaledVector(from, back * trip.near);
+        camera.lookAt(there.at);
+        trip.frame.copy(camera.quaternion);
+      }
     }
     if (share < 1) {
       const [end, turned] = [camera.position.clone(), camera.quaternion.clone()];
@@ -409,6 +434,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
     smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
     smoothSheet.value = smooth;
+    smudges.value = pictures[tileNames.indexOf('land')]!;
     if (marks) {
       marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
       marks.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -446,6 +472,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     const geometry = window.matchMedia('(pointer: coarse)').matches ? groundMesh(280, 600) : groundMesh(450, 1000);
     clayEarth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: clayVertex, fragmentShader: handmadeFragment(clayFragment) }));
     clayEarth.frustumCulled = false;
+    clayEarth.renderOrder = AFTER_GROUND - 1;
     props = createProps(data, tiles, sheet, uniforms, onGlobe);
     landmarks = createClayLandmarks(onGlobe);
     props.add(landmarks.group);
@@ -491,7 +518,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     const ranges = createShadows(uniforms, data.peaks.length);
     peaks = data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.019 * size, tall: 0.024 * size }));
     peaks.forEach((peak, i) => ranges.set(i, peak));
-    const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.26 });
+    const woods = createShadows(uniforms, data.trees.length, { sides: 8, rings: 1, strength: 0.4 });
     data.trees.forEach(([lat, lon, , size], i) => woods.set(i, { up: onGlobe(lat, lon), wide: 0.0045 * size, tall: 0.007 * size }));
     // Each drop has its base, its pole and its ball.
     shade = createShadows(uniforms, stops.length * 3 + landmarks.casters.length + herd.casters.length + flyers.casters.length + volcanoes.casters.length + friends.casters.length + cats.casters.length + flock.casters.length + thunder.casters.length);
@@ -672,9 +699,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const now = performance.now();
       const there = trip.to ? planets?.spot(trip.to) ?? space?.spot(trip.to) : null;
       if (there) {
-        if (trip.done < 0.75) return null;
+        if (trip.done < 0.75 || trip.close > 0.35) return null;
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-        return { name: trip.to!, far: above?.far[trip.to as Name], ...project(there.at.addScaledVector(up, there.size * 1.1)) };
+        const at = project(there.at.addScaledVector(up, there.size * 1.1));
+        // Closer than that, its name would lie over the page's own title.
+        return at.y < 84 ? null : { name: trip.to!, far: above?.far[trip.to as Name], ...at };
       }
       const found = volcanoes?.named(now) ?? planets?.named(now) ?? space?.named(now);
       return found ? { name: found.name, far: undefined, ...project(found.top) } : null;
@@ -754,7 +783,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const wantedDistance = Math.min(farthest, Math.max(goal.distance, apart * 1.8));
       // Stop zooming where the surface would start to fall apart, and before the globe gets tiny.
       // The cats are worth a closer look.
-      const closest = Math.min(goal.distance, 0.3);
+      const closest = Math.min(goal.distance, 0.13);
       zoom = Math.min(Math.max(zoom, closest / wantedDistance), Math.max(1, farthest * 5.2 / wantedDistance));
       const distance = wantedDistance * zoom;
       view.lat += (goal.lat - view.lat) * ease;
@@ -774,14 +803,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       camera.lookAt(target.clone().multiplyScalar(1 + 0.035 * Math.sin(tilt)));
       const seen = visit(delta);
       // Nothing is that near when you are further up, and what is far off is told apart better for it.
-      camera.near = clamp(view.distance * 0.1, 0.01, 0.2) * (seen ? 0.4 : 1);
+      camera.near = seen ? lerp(0.05, 0.004, trip.close) : clamp(view.distance * 0.1, 0.01, 0.2);
       camera.updateProjectionMatrix();
       // How far back it all looks from there: the whole Earth, with the planets round it.
       const pulled = lerp(view.distance, Math.max(view.distance, farthest * 2.3), seen);
       // Studio light from above the camera's left shoulder, at the same angle to the ground at every zoom.
       const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
       uniforms.key.value.copy(target).multiplyScalar(0.85).addScaledVector(ahead, 0.55).addScaledVector(right, -0.65).normalize();
-      if (seen) uniforms.key.value.lerp(new THREE.Vector3(-0.65, 0.55, 0.85).applyQuaternion(camera.quaternion).normalize(), seen).normalize();
+      if (seen) uniforms.key.value.lerp(new THREE.Vector3(-0.65, 0.55, 0.85).applyQuaternion(trip.to ? trip.frame : camera.quaternion).normalize(), seen).normalize();
       lamp.position.copy(uniforms.key.value).multiplyScalar(10);
       aimGround(uniforms.facing.value, uniforms.reach, camera.position);
       landmarks?.update(grown());
@@ -813,7 +842,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       camera.updateMatrixWorld();
       planets?.update({
         now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: pulled, whole: farthest,
-        dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung } : null,
+        dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung, frame: trip.frame, share: seen, close: trip.close * seen } : null,
       });
       placeDrops(delta);
       ball.rotation.y += delta * 0.8;

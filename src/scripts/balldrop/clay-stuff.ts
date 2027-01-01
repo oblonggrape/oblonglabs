@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 
 /** Smooth clay with a few sharp creases: how it slopes in red and green, and in blue how much light gets in. The globe fills it in too. */
 export const sheet: { value: THREE.Texture } = { value: new THREE.Texture() };
+/** A swatch of clay with the strokes of a thumb in it. The globe fills it in too. */
+export const smudges: { value: THREE.Texture } = { value: new THREE.Texture() };
 /** For a shader: how the smooth clay slopes at a point, pressed on from three sides, and how open it is there. */
 export const SHEET = `
   uniform sampler2D sheet;
@@ -42,7 +44,15 @@ export function clayey<T extends THREE.MeshStandardMaterial>(material: T, grain:
         diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0 + 0.5 * (1.0 - kneadOpen))) * mix(1.0, kneadOpen, 0.9 * min(1.0, deep));
         if (foot > 0.0) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, foot, vKnead.y));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal - vKneadTurn * kneadSlope * deep);`);
+        normal = normalize(normal - vKneadTurn * kneadSlope * deep);`)
+      // Matte: hardly a glint, and the light wraps softly round into the shade, as it does on the ground.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directSpecular *= 0.2;
+        #if NUM_DIR_LIGHTS > 0
+          float kneadTurned = dot(normal, directionalLights[0].direction);
+          float kneadWrap = clamp((kneadTurned + 0.28) / 1.28, 0.0, 1.0) * 0.86 - clamp(kneadTurned, 0.0, 1.0);
+          reflectedLight.directDiffuse += kneadWrap * directionalLights[0].color * BRDF_Lambert(diffuseColor.rgb);
+        #endif`);
   };
   // Materials with the same settings can share a program; the settings themselves are uniforms.
   material.customProgramCacheKey = () => 'clayey';

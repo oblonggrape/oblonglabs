@@ -3,7 +3,7 @@
 // Without word from the satellites there are only fat clouds, each on a stretch of ocean of its own. Whatever would come
 // between you and the place you are watching shrinks away.
 import * as THREE from 'three';
-import { CLOUD_BASE, common, groundMesh, overhead, poking, studio } from './clay';
+import { AFTER_GROUND, CLOUD_BASE, common, groundMesh, multiplies, overhead, poking, shadeOver, studio } from './clay';
 import { clay, SHEET } from './clay-stuff';
 import { spring } from './pokes';
 import { ACROSS, towers, UP, type Hour } from './weather';
@@ -164,9 +164,9 @@ const shadowVertex = `
 
 const shadowFragment = `
   varying float vEdge; varying float vWhole;
+  ${shadeOver}
   void main() {
-    gl_FragColor = vec4(0.012, 0.03, 0.12, 0.42 * vWhole * (1.0 - smoothstep(0.45, 1.0, vEdge)));
-    #include <colorspace_fragment>
+    gl_FragColor = shadeOver(0.5 * vWhole * (1.0 - smoothstep(0.15, 1.0, vEdge)));
   }`;
 
 // ---- The real clouds, smeared on ----
@@ -214,7 +214,7 @@ const sheetFragment = `
     // White clay, smooth but for the thumbs that pushed it about.
     float open; vec3 worked = sheetSlope(dir * 4.6 + vec3(0.11, 0.43, 0.77) + boil * 0.02, weight, open);
     vec3 normal = normalize(dir - slope * 1.9 - (worked - dir * dot(dir, worked)) * 1.05);
-    vec3 color = vec3(0.83, 0.828, 0.828) * mix(1.0, open, 0.85);
+    vec3 color = vec3(0.785, 0.78, 0.775) * mix(1.0, open, 0.85);
     // Thin cloud is greyer, and the streaks in it are where a thumb has dragged.
     color *= mix(vec3(0.74, 0.77, 0.86), vec3(1.0), smoothstep(0.0, 0.7, cloud.x)) * (1.0 + 0.9 * clamp(cloud.y, -0.25, 0.2));
     // You can see in underneath at the edge of the world.
@@ -244,7 +244,7 @@ export function createClouds(shared: Shared, still: boolean) {
   const white = clay(0xeeebe6, 0.55);
   const shade = new THREE.ShaderMaterial({
     uniforms: { shapeMap: shared.shapeMap, key: shared.key },
-    vertexShader: shadowVertex, fragmentShader: shadowFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: shadowVertex, fragmentShader: shadowFragment, side: THREE.DoubleSide, ...multiplies,
   });
   const sheet = new THREE.Mesh(
     window.matchMedia('(pointer: coarse)').matches ? groundMesh(130, 260) : groundMesh(200, 420),
@@ -260,7 +260,7 @@ export function createClouds(shared: Shared, still: boolean) {
     shadows.instanceMatrix = clouds.instanceMatrix;
     clouds.frustumCulled = shadows.frustumCulled = false;
     // Before the pictures of balls and fireworks, which are see-through too.
-    shadows.renderOrder = -0.5;
+    shadows.renderOrder = AFTER_GROUND;
     group.add(clouds, shadows);
     return { clouds, shadows, shape, count: 0 };
   });

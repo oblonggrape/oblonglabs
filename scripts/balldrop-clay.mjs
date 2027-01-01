@@ -386,6 +386,7 @@ for (let y = 0; y < H; y++) {
 
 // The sea has a few fat lighter swirls laid on it, and thumbs have been pressed into it.
 const laid = [];
+const swell = new Float32Array(W * H);
 for (let n = 0; n < 4000 && laid.length < 120; n++) {
   let lat = Math.asin(between(-0.93, 0.93)) / RAD;
   let lng = between(-180, 180);
@@ -413,8 +414,10 @@ for (let n = 0; n < 4000 && laid.length < 120; n++) {
     const room = smooth(5, 16, -coast[i]);
     const t = clamp(value * 3.2);
     const rise = Math.sqrt(1 - (1 - t) ** 2) * room;
-    if (land[i] || patch[i] > 0.5) continue;
-    height[i] += 0.0058 * rise;
+    if (land[i] || (wet[i] && patch[i] > 0.5)) continue;
+    // Where two of them meet they are pressed together, with a soft crease between.
+    height[i] += 0.0058 * Math.max(0, rise - swell[i]);
+    swell[i] = Math.max(swell[i], rise);
     patch[i] = Math.max(patch[i], smooth(0.02, 0.12, value) * room);
   }
 }

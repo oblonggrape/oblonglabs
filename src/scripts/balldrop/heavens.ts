@@ -70,6 +70,8 @@ export interface Heavens {
   far: Record<Exclude<Body, 'Sun'>, number>;
   /** How far Saturn's rings are open towards us, in degrees. */
   rings: number;
+  /** How much of its top Uranus shows us as it rolls along on its side, in degrees. */
+  tipped: number;
   /** How far round the Earth has turned under the stars, in degrees. */
   spun: number;
 }
@@ -93,7 +95,7 @@ export function heavens(time: number): Heavens {
   const [lon, lat] = moonPath(t).map(angle => angle * RAD) as [number, number];
   above.Moon = turn(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
   const away = { Moon: moonFar(t) } as Heavens['far'];
-  let rings = 0;
+  let [rings, tipped] = [0, 0];
   for (const name of PLANETS) {
     let planet = around(name, t);
     // We see it where it was when its light set out.
@@ -102,13 +104,13 @@ export function heavens(time: number): Heavens {
     const [x, y, z] = [planet[0] - earth[0], planet[1] - earth[1], planet[2] - earth[2]];
     above[name] = fromEarth(x, y, z);
     away[name] = hypot(x, y, z) * 149_597_870.7;
-    if (name === 'Saturn') {
-      // Which way its pole leans. Below 0 it is the south side of the rings that shows.
-      const [node, lean] = [169.508 * RAD, 28.075 * RAD];
-      rings = asin((sin(lean) * (cos(node) * y - sin(node) * x) - cos(lean) * z) / hypot(x, y, z)) / RAD;
-    }
+    // How far a planet's top is turned to us, from which way its pole leans.
+    const top = (node: number, lean: number) => asin((sin(lean * RAD) * (cos(node * RAD) * y - sin(node * RAD) * x) - cos(lean * RAD) * z) / hypot(x, y, z)) / RAD;
+    // Below 0 it is the south side of the rings that shows.
+    if (name === 'Saturn') rings = top(169.508, 28.075);
+    if (name === 'Uranus') tipped = top(347.65, 82.28);
   }
-  return { above, moons: jupiterMoons(d), far: away, rings, spun: spun % 360 };
+  return { above, moons: jupiterMoons(d), far: away, rings, tipped, spun: spun % 360 };
 }
 
 /** Jean Meeus's short method for Jupiter's four big moons. */
