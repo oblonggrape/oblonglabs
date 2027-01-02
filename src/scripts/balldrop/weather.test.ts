@@ -69,7 +69,7 @@ test('ten go by, and then your eyes are closed', () => {
 test('everybody counts the animals of where they live', () => {
   for (const { near } of friends) for (const { name, intro, steps, end } of techniques)
     for (const text of [name, intro, end, ...steps.map(({ say }) => say)]) assert.doesNotMatch(worded(text, near), /[{}]|\ba [aeiou]/);
-  const inAfrica = friends.filter(({ lat, lon }) => lat > 12 && lat < 32 && lon > -18 && lon < 35);
+  const inAfrica = friends.filter(({ on, lat, lon }) => !on && lat > 12 && lat < 32 && lon > -18 && lon < 35);
   assert.ok(inAfrica.length && inAfrica.every(({ near }) => near === 'camel'));
   assert.equal(worded('One {one}, two {many}', 'camel'), 'One camel, two camels');
   for (const { near } of friends) assert.ok(near in animals);

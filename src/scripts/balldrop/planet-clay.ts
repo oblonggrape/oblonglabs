@@ -2,7 +2,8 @@
 // canyon and volcano pressed in about where it really is. The marks are worked out for each point you can see, so they
 // stay sharp however close you come, and `heightOn` says how high the ground is for whoever stands there.
 import * as THREE from 'three';
-import { clayey, paintedClay, SHEET, smudges } from './clay-stuff';
+import { clayey, paintedClay, smudges } from './clay-stuff';
+import type { Caster } from './shadows';
 
 const { clamp, degToRad, smoothstep } = THREE.MathUtils;
 type Place = readonly [lat: number, lon: number];
@@ -114,7 +115,7 @@ export const RECIPES = {
     ],
   },
   Saturn: {
-    clay: [0xefd9a5, 0xe2c184], stir: [0.008, 0.005], streaks: 0.12, rough: 0.006, six: true, hooped: true,
+    clay: [0xefd9a5, 0xe2c184], stir: [0.008, 0.005], streaks: 0.12, rough: 0.006, six: true, hooped: true, front: 0,
     strips: [[1, 0xa98f58], [0.972, 0xc2a768], [0.9, 0xd6bb80], [0.74, 0xe6cd95], [0.52, 0xf1ddab], [0.36, 0xd9b878], [0.26, 0xf0d9a0], [0.1, 0xf8e8c0], [-0.12, 0xe2c184], [-0.26, 0xf0dba8], [-0.44, 0xd6b676], [-0.58, 0xe6cd95], [-0.8, 0xc2a368]],
     marks: [{ at: [34, 40], to: [34, 50], wide: 0.03, press: 0.008, color: 0xfff6dd }, { at: [-36, -60], to: [-36, -46], wide: 0.03, press: 0.008, color: 0xfff6dd }],
   },
@@ -260,6 +261,8 @@ export function model(name: Planet, cuts: number) {
 
 const MARKS = 38;
 const STRIPS = 14;
+/** How many things on one planet can throw a shadow: somebody, and a fence with the animals hopping over it. */
+const CASTERS = 5;
 const lit = `
   // Which way the light is, as the planet sees it.
   vec3 sunward() {
@@ -272,7 +275,7 @@ const lit = `
 const painting = `
   uniform vec4 markAt[${MARKS}]; uniform vec4 markTo[${MARKS}]; uniform vec4 markLook[${MARKS}]; uniform int marks;
   uniform vec4 strips[${STRIPS}]; uniform int stripCount; uniform vec4 stir; uniform vec3 firstClay; uniform vec3 secondClay;
-  uniform float pitted; uniform float hooped; uniform vec4 sunWay; uniform sampler2D smudges;
+  uniform float pitted; uniform float hooped; uniform vec4 sunWay; uniform sampler2D smudges; uniform vec4 standing[${CASTERS}]; uniform vec4 rising[${CASTERS}];
   vec3 planetSlope = vec3(0.0);
   float wave(vec3 p, float f) { return sin(p.x * f + 1.7 * sin(p.y * f * 0.8 + 1.0)) * sin(p.z * f * 0.9 + 1.3 * sin(p.x * f * 0.7 + 2.0)); }
   float dice(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -305,6 +308,29 @@ const painting = `
       sum.w += 1.0 - u * u * (3.0 - 2.0 * u) - 0.35 * lip;
     }
     return sum;
+  }
+  // The soft shadows of whoever stands there: the same patch, drawn out away from the light, as in shadows.ts.
+  float shadowed(vec3 dir) {
+    vec3 sun = sunward();
+    float sum = 0.0;
+    for (int i = 0; i < ${CASTERS}; i++) {
+      vec4 foot = standing[i];
+      if (foot.w <= 0.0) continue;
+      float tall = rising[i].x, lift = rising[i].y;
+      float high = dot(sun, foot.xyz);
+      vec3 across = sun - foot.xyz * high;
+      float level = max(length(across), 0.001);
+      vec3 away = -across / level;
+      float slope = min(level / max(high, 0.2), 1.3);
+      vec3 off = dir - foot.xyz;
+      float wide = foot.w * 1.3, along = dot(off, away) - lift * slope;
+      float x = along > 0.0 ? along / (wide + tall * slope) : along / wide;
+      float y = dot(off, cross(foot.xyz, away)) / (wide * (1.0 - 0.4 * clamp(x, 0.0, 1.0)));
+      float from = x * x + y * y;
+      if (from > 1.0) continue;
+      sum += smoothstep(0.1, 0.4, high) / (1.0 + lift / foot.w * 0.14) * (0.72 * exp(-2.6 * from) + 0.5 * exp(-9.0 * from) - 0.053);
+    }
+    return min(sum, 1.0) * 0.95;
   }
   vec3 paintedPlanet(vec3 dir) {
     vec3 p = normalize(dir + 0.034 * vec3(wave(dir.yzx, 3.1), wave(dir.zxy, 3.1), wave(dir, 3.1)) + 0.011 * vec3(wave(dir.zxy, 8.7), wave(dir, 8.7), wave(dir.yzx, 8.7)));
@@ -449,10 +475,11 @@ export function planetClay(name: Planet) {
   });
   strips.slice(0, STRIPS).forEach(([down, hex], i) => { const { r, g, b } = color(hex); wraps[i]!.set(r, g, b, down); });
   const sunWay = new THREE.Vector4(0, 0, 1, 0);
+  const [standing, rising] = [fill(CASTERS), fill(CASTERS)] as const;
   const uniforms = {
     markAt: { value: markAt }, markTo: { value: markTo }, markLook: { value: markLook }, marks: { value: Math.min(MARKS, marks.length) },
     strips: { value: wraps }, stripCount: { value: Math.min(STRIPS, strips.length) }, stir: { value: new THREE.Vector4(stir[0], stir[1], six ? 1 : 0, streaks) },
-    firstClay: { value: color(both[0]) }, secondClay: { value: color(both[1]) }, pitted: { value: pitted }, hooped: { value: hooped ? 1 : 0 }, sunWay: { value: sunWay }, smudges,
+    firstClay: { value: color(both[0]) }, secondClay: { value: color(both[1]) }, pitted: { value: pitted }, hooped: { value: hooped ? 1 : 0 }, sunWay: { value: sunWay }, smudges, standing: { value: standing }, rising: { value: rising },
   };
   const material = clayey(new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 }), 0.36);
   const worked = material.onBeforeCompile;
@@ -463,7 +490,7 @@ export function planetClay(name: Planet) {
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>${lit}${painting}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 planetDir = normalize(vKnead);
-        diffuseColor.rgb = paintedPlanet(planetDir);
+        diffuseColor.rgb = paintedPlanet(planetDir) * pow(mix(vec3(1.0), vec3(0.34, 0.36, 0.47), shadowed(planetDir)), vec3(2.2));
         // It darkens as it turns away, as in a studio photograph.
         diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.0, 0.55, dot(normalize(vKneadTurn * planetDir), normalize(vViewPosition))));`)
       .replace('#include <lights_physical_fragment>', `
@@ -471,7 +498,17 @@ export function planetClay(name: Planet) {
         #include <lights_physical_fragment>`);
   };
   material.customProgramCacheKey = () => 'planet';
-  return { material, sunWay };
+  return {
+    material,
+    sunWay,
+    /** Sets down the shadows of whoever is there, in the planet's radii. */
+    shade(casters: readonly Caster[]) {
+      standing.forEach((foot, i) => {
+        const caster = casters[i];
+        if (caster) { foot.set(caster.up.x, caster.up.y, caster.up.z, caster.wide); rising[i]!.set(caster.tall, caster.lift ?? 0, 0, 0); } else foot.w = 0;
+      });
+    },
+  };
 }
 
 /** The clay of a planet's hoops, which lie in its shadow where they go round behind it. */

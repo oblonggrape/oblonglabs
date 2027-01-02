@@ -11,8 +11,8 @@ import { prod, spring, type Loose } from './pokes';
 import type { Caster } from './shadows';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-/** How tall one is, in globe radii. */
-const TALL = 0.0155;
+/** How tall one is on the Earth, in globe radii. The rest of the distances are for somebody that tall. */
+export const TALL = 0.0155;
 /** How far from home they wander, and how fast, in globe radii a second. */
 const ROAM = 0.03;
 const STROLL = 0.0034;
@@ -107,8 +107,27 @@ const letter = () => merged([roll(0.05, 0.05, 0.34, 8).rotateZ(Math.PI / 2).tran
 /** Somewhere not to walk: which way it is, and how far from there to keep. */
 export interface Block { up: THREE.Vector3; wide: number }
 
-/** `place` turns a latitude and longitude into a direction, and `ground` says how high the land is there. */
-export function createFriends(place: (lat: number, lon: number) => THREE.Vector3, ground: (lat: number, lon: number) => number, blocks: Block[], still: boolean) {
+/** A round world to stand on, with its own radius for a measure. */
+export interface Footing {
+  /** Turns a latitude and longitude into a direction. */
+  place: (lat: number, lon: number) => THREE.Vector3;
+  /** How high the ground is in a direction, above or below 1. */
+  height: (up: THREE.Vector3) => number;
+  blocks?: Block[];
+  /** How tall they are there, and how many times that they grow as you pull back. */
+  tall?: number;
+  most?: number;
+  /** Lower than this is water. */
+  shore?: number;
+  /** How high they bob as they walk. Higher where they weigh less. */
+  bounce?: number;
+  /** How far they lean back to look up at whoever is high above them. */
+  gaze?: number;
+}
+
+/** Sets down the friends with the numbers `crew` in the list. */
+export function createFriends(crew: number[], { place, height, blocks = [], tall = TALL, most = 2.1, shore = SHORE, bounce = 0.03, gaze = 0 }: Footing, still: boolean) {
+  const scale = tall / TALL;
   const group = new THREE.Group();
   const painted = paintedClay(0.6);
   // They stand with their faces out of the sun, so their own clay is brighter than what they lie on.
@@ -119,10 +138,10 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
   const zed = letter();
   const casters: Caster[] = [];
   const spotOf = (up: THREE.Vector3) => ({ lat: Math.asin(up.y) * THREE.MathUtils.RAD2DEG, lon: Math.atan2(-up.z, up.x) * THREE.MathUtils.RAD2DEG });
-  const height = (up: THREE.Vector3) => { const { lat, lon } = spotOf(up); return ground(lat, lon); };
   const mesh = (geometry: THREE.BufferGeometry, material = skin) => new THREE.Mesh(geometry, material);
 
-  const all = friends.map((friend, index) => {
+  const all = crew.map(index => {
+    const friend = friends[index]!;
     const form = formOf(friend.form);
     // The body is around its own middle, and the legs around the hips.
     const shoulder = form.top - form.tall * (friend.form === 'triangle' ? 0.55 : 0.47);
@@ -157,7 +176,7 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
     const east = new THREE.Vector3(0, 1, 0).cross(home).normalize();
     const north = home.clone().cross(east);
     const up = home.clone();
-    const caster: Caster = { up, wide: 0, tall: 0 };
+    const caster: Caster = { up: up.clone(), wide: 0, tall: 0 };
     casters.push(caster);
     const loose: Loose = { at: up.clone(), reach: 0, poked: -Infinity };
     // Lying down to breathe: where the belly and the chest are by then, and how far out they and the shoulders are.
@@ -165,13 +184,14 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
     const lie = { belly, chest, front: form.front(0, belly - form.middle), heart: form.front(0, chest - form.middle), back: form.front(0, 0), shoulder: form.side(chest - form.middle), round: Math.min(1.1, form.side(0) / 0.46, form.tall / 0.86) };
     return {
       friend, index, form, lie, root, doll, figure, trunk, look, arms, legs, cover, zeds, home, east, north, up, caster, loose,
-      near: blocks.filter(block => block.up.angleTo(home) < ROAM + block.wide + 0.02),
+      near: blocks.filter(block => block.up.angleTo(home) < (ROAM + 0.02) * scale + block.wide),
       // x is east and y north of home, and `way` the direction it is off in: 0 to the south, where the camera looks from.
       x: 0, y: 0, to: { x: 0, y: 0 }, way: 0, pace: 0, steps: index, turned: 0, until: 2000 + index * 900, walking: false,
-      foot: 1 + height(home) - 0.0006, sleep: friend.asleep ? 1 : 0, goal: friend.asleep ? 1 : 0, breath: 0, act: null as Act | null, lying: 0, bed: null as ReturnType<typeof lieDown> | null, size: TALL,
+      foot: 1 + height(home) - 0.0006 * scale, sleep: friend.asleep ? 1 : 0, goal: friend.asleep ? 1 : 0, breath: 0, act: null as Act | null, lying: 0, bed: null as ReturnType<typeof lieDown> | null, size: tall,
     };
   });
   type One = typeof all[number];
+  const find = (index: number) => all.find(one => one.index === index)!;
 
   const spare = new THREE.Vector3();
   const upAt = ({ home, east, north }: Pick<One, 'home' | 'east' | 'north'>, x: number, y: number, up: THREE.Vector3) => up.copy(home).addScaledVector(east, x).addScaledVector(north, y).normalize();
@@ -181,20 +201,21 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
     for (let i = 1; i <= 6; i++) {
       const [px, py] = [lerp(one.x, x, i / 6), lerp(one.y, y, i / 6)];
       const up = upAt(one, px, py, spare);
-      if (one.near.some(block => block.up.angleTo(up) < block.wide + TALL * 0.5)) return false;
+      if (one.near.some(block => block.up.angleTo(up) < block.wide + tall * 0.5)) return false;
       const high = height(up);
-      if (high < SHORE || sides.some(([a, b]) => Math.abs(height(upAt(one, px + a * TALL * 0.8, py + b * TALL * 0.8, spare)) - high) > 0.0011)) return false;
+      if (high < shore || sides.some(([a, b]) => Math.abs(height(upAt(one, px + a * tall * 0.8, py + b * tall * 0.8, spare)) - high) > 0.0011 * scale)) return false;
     }
     return true;
   }
   /** Off somewhere else, or a rest. */
+  const roam = ROAM * scale;
   function wander(one: One, now: number) {
     one.walking = !one.walking;
     if (one.walking) {
       for (let goes = 0; goes < 8; goes++) {
         // East and west mostly, so that they are seen from the front or the side.
-        const [x, y] = [(Math.random() * 2 - 1) * ROAM, (Math.random() * 2 - 1) * ROAM * 0.5];
-        if (Math.hypot(x - one.x, y - one.y) < ROAM * 0.35 || Math.hypot(x, y) > ROAM || !canWalk(one, x, y)) continue;
+        const [x, y] = [(Math.random() * 2 - 1) * roam, (Math.random() * 2 - 1) * roam * 0.5];
+        if (Math.hypot(x - one.x, y - one.y) < roam * 0.35 || Math.hypot(x, y) > roam || !canWalk(one, x, y)) continue;
         one.to = { x, y };
         one.until = Infinity;
         return;
@@ -224,31 +245,35 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
   return {
     group,
     casters,
-    /** Which one is on the line of sight, if any is closer than `limit`. */
-    poke(ray: THREE.Ray, limit: number, now: number) {
-      if (!prod(all.map(one => one.loose), ray, limit, now)) return null;
-      return all.findIndex(one => one.loose.poked === now);
+    /** Which one is on the line of sight, or within `least` of it, if any is closer than `limit`. */
+    poke(ray: THREE.Ray, limit: number, now: number, least = 0) {
+      const seen = all.filter(one => one.root.visible).map(one => one.loose);
+      for (const loose of seen) loose.reach = Math.max(loose.reach, least);
+      if (!prod(seen, ray, limit, now)) return null;
+      return all.find(one => one.loose.poked === now)!.index;
     },
     /** Keeps one company, who stops and looks up, or null to let them all wander. */
     meet(index: number | null) { held = index ?? -1; },
     /** Sends one off to sleep, or wakes it. */
-    settle(index: number, asleep: boolean) { all[index]!.goal = asleep ? 1 : 0; },
+    settle(index: number, asleep: boolean) { find(index).goal = asleep ? 1 : 0; },
     /** What one is acting out with somebody, or null when they are done. */
     perform(index: number, act: Act | null) {
-      const one = all[index]!;
+      const one = find(index);
       one.act = act;
       one.breath = act?.breath ?? 0;
       if (act?.show === 'belly') one.bed ??= lieDown(one, one.root, one.doll);
     },
     /** Where one stands. */
-    spot(index: number) { const { root, foot, size } = all[index]!; return { root, foot, size }; },
-    where: (index: number) => spotOf(all[index]!.up),
-    asleep: (index: number) => all[index]!.goal === 1,
+    spot(index: number) { const { root, foot, size } = find(index); return { root, foot, size }; },
+    where: (index: number) => spotOf(find(index).up),
+    asleep: (index: number) => find(index).goal === 1,
     /** Just above the head of one, in the world. */
     above(index: number) {
-      const { up, foot, size, sleep, lying, breath } = all[index]!;
+      const { root, up, foot, size, sleep, lying, breath } = find(index);
       // Full of air it is taller, and lying down whoever is on the belly needs room as well.
-      return up.clone().multiplyScalar(foot + size * lerp(lerp(1.45, 1.0, sleep) + 0.28 * breath, 2.05, lying));
+      const top = up.clone().multiplyScalar(foot + size * lerp(lerp(1.45, 1.0, sleep) + 0.28 * breath, 2.05, lying));
+      // A sleeper's head is further up the screen, and so is anybody's on a small world, where you look down on them.
+      return top.addScaledVector(spare.set(0, 0, -1).applyQuaternion(root.quaternion), size * lerp(gaze ? 0.3 : 0, 0.85, sleep));
     },
     /** They grow a little as you pull back, or nobody would ever find them. */
     update(now: number, delta: number, eye: THREE.Vector3, grown: number, dance: THREE.Vector2) {
@@ -258,11 +283,15 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
         const { root, doll, figure, trunk, look, arms, legs, cover, zeds, up, caster, loose, index, act, bed, form, lie, friend } = one;
         one.sleep += (one.goal - one.sleep) * (still ? 1 : 1 - Math.exp(-delta * 1.3));
         const sleep = one.sleep;
+        const lookUp = gaze * smoothstep(grown, 1, most);
         root.visible = eyeWay.dot(up) > -0.05;
-        one.size = TALL * Math.min(2.1, grown);
+        one.size = tall * Math.min(most, grown);
         const size = one.size;
-        caster.wide = root.visible ? size * 0.55 : 0;
+        // Lying down they take up more room, and it has to reach out from under the blanket.
+        caster.wide = root.visible ? size * lerp(0.55, 1.25, Math.max(sleep, one.lying)) : 0;
         caster.tall = size * lerp(0.9, 0.35, sleep);
+        // The blanket lies over the feet.
+        caster.up.copy(up).addScaledVector(one.north, -size * 0.3 * sleep).normalize();
         loose.reach = size * 0.95;
         loose.at.copy(up).multiplyScalar(one.foot + size * 0.5);
         if (!root.visible) continue;
@@ -272,16 +301,16 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
         if (free && now > one.until) wander(one, now);
         const [dx, dy] = [one.to.x - one.x, one.to.y - one.y];
         const left = Math.hypot(dx, dy);
-        if (one.walking && left < 0.0006) { one.walking = false; one.until = now + 5000 + Math.random() * 9000; }
+        if (one.walking && left < 0.0006 * scale) { one.walking = false; one.until = now + 5000 + Math.random() * 9000; }
         const going = free && one.walking;
         one.pace = damp(one.pace, going ? 1 : 0, 5, delta);
-        if (one.pace > 0.02 && left > 0.0003 && one.walking) {
+        if (one.pace > 0.02 && left > 0.0003 * scale && one.walking) {
           one.way = Math.atan2(dx, -dy);
-          const step = Math.min(left, STROLL * Math.sqrt(size / TALL) * one.pace * delta);
+          const step = Math.min(left, STROLL * scale * Math.sqrt(size / tall) * one.pace * delta);
           one.x += dx / left * step;
           one.y += dy / left * step;
           one.steps += step / size * 8.5;
-          one.foot = 1 + height(upAt(one, one.x, one.y, up)) - 0.0006;
+          one.foot = 1 + height(upAt(one, one.x, one.y, up)) - 0.0006 * scale;
         }
         const stride = one.pace;
         // They keep their face to the front, and only turn part of the way to where they are going.
@@ -301,14 +330,14 @@ export function createFriends(place: (lat: number, lon: number) => THREE.Vector3
         // Following whoever is hopping by.
         const turn = act?.show === 'flock' && !still ? act.passed % 1 : 0;
         const watching = act?.show === 'flock' && !still ? 0.34 * (2 * smoothstep(turn, 0.1, 0.66) - 1 - 2 * smoothstep(turn, 0.84, 1)) * (1 - sleep) : 0;
-        doll.rotation.set(lerp(lerp(-0.4, -1.36, sleep), -1.2, lying), lerp(watching, ASIDE, lying), nerves * 0.035 * Math.sin(time * 2.1 + index));
+        doll.rotation.set(lerp(lerp(-0.4 - lookUp, -1.36, sleep), -1.2, lying), lerp(watching, ASIDE, lying), nerves * 0.035 * Math.sin(time * 2.1 + index));
         doll.position.set(0, lerp(0, 0.34, sleep), lerp(0.12, 0.42, sleep));
         doll.position.lerp(hold.set(0.52 * Math.sin(ASIDE), lie.back - 0.1, 0.52 * Math.cos(ASIDE)), lying);
 
         // ---- Step by step, rocking over the foot that is down
         const swing = Math.sin(one.steps);
         figure.rotation.set(0, one.turned, 0.085 * stride * Math.cos(one.steps));
-        figure.position.y = 0.03 * stride * Math.abs(swing);
+        figure.position.y = bounce * stride * Math.abs(swing);
         const across = one.way - one.turned;
         legs.forEach((part, i) => {
           const phase = i ? swing : -swing;

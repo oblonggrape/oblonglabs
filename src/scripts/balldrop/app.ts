@@ -5,7 +5,7 @@ import { glance, usesFahrenheit } from './forecast';
 import { heavens } from './heavens';
 import { createEarth } from './earth';
 import { createSound } from './sound';
-import { createTalk } from './talk';
+import { createTalk, type Company } from './talk';
 import { watchStorms } from './storms';
 import { towers, watchWeather, type Hour } from './weather';
 import { stops, type Stop } from '../../data/balldrop';
@@ -159,11 +159,11 @@ function showSound() {
 }
 let globe: ReturnType<typeof createGlobe> | null = null;
 // Whoever of the tiny friends the visitor is with.
-let visiting: { lat: number; lon: number } | null = null;
+let visiting: Company | null = null;
 // Or keeping up with the cats, after petting one.
 let petting = false;
 const talk = createTalk(page, () => globe, friend => {
-  if (friend) { petting = false; earth?.close(); globe?.recenter(); }
+  if (friend) { petting = false; earth?.close(); if (!friend.on) globe?.recenter(); }
   visiting = friend;
 });
 const earth = everyday ? createEarth(page, clock, home, () => {
@@ -450,7 +450,8 @@ function update() {
   // Close in for the drop, then slowly back to take in the whole show.
   const back = Math.min(1, Math.max(0, (-remaining - 5000) / (show * 0.45)));
   const cats = petting ? globe.cats() : null;
-  if (visiting) globe.aim(visiting, talk.closeness);
+  if (visiting?.on) globe.join(visiting.index, talk.closeness);
+  else if (visiting) globe.aim(visiting, talk.closeness);
   else if (cats) globe.aim(cats, 0.19);
   else if (earth?.spot) globe.aim(earth.spot, 0.62);
   else globe.aim(featured, exploring ? 1.5 : previewStarted || (!gone && remaining < 90_000) ? 0.34 + 0.5 * back * back * (3 - 2 * back) : 1.15);
@@ -543,7 +544,9 @@ function frame() {
     const spot = !everyday && !globe.away && !partyStarted && !previewStarted && isOver(clock()) ? globe.spotAt(home) : null;
     memento.hidden = !spot;
     if (spot) memento.style.transform = `translate(${spot.x}px, ${spot.y}px) translate(-50%, -100%)`;
-    talk.update(page.classList.contains('exploring') && !partyStarted && !globe.away);
+    // Nobody goes on talking to somebody who has flown off.
+    if (visiting && globe.at !== (visiting.on ?? null)) talk.close();
+    talk.update(page.classList.contains('exploring') && !partyStarted && (!globe.away || globe.arrived));
     say(recenter, globe.away ? 'Back to Earth' : 'Recenter');
     const planet = globe.named();
     planetLabel.hidden = !planet;

@@ -1,9 +1,12 @@
 // The Moon and the planets in clay, hung where they really are. Close in, they are in the sky of the place below: east
 // to the right, west to the left, and higher the higher they stand there. Pull right back and they are all round the Earth.
 import * as THREE from 'three';
+import { friends, type Act } from '../../data/calm';
 import { kneaded, tinted } from './clay-stuff';
+import { createFlock } from './flock';
+import { createFriends, TALL } from './friends';
 import type { Body, Heavens } from './heavens';
-import { heightOn, hoopClay, model, modelled, planetClay, RECIPES } from './planet-clay';
+import { heightOn, hoopClay, model, modelled, planetClay, pointOn, RECIPES } from './planet-clay';
 import { spring } from './pokes';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -23,6 +26,22 @@ const NAMES = Object.keys(SIZES) as Name[];
 
 /** How finely each is modelled from afar, and for whoever comes to see it. */
 const [FAR_CUTS, NEAR_CUTS] = [36, 128];
+
+/** How tall a friend is on a planet, in its radii, by the time you have come down to the ground. */
+const TALL_THERE = 0.034;
+/** They grow from this far up, as they do on the Earth. */
+const GROWS = 1;
+/** How many times that they are from far away. Saturn hangs further off, to fit its hoops in. */
+const MOST: Partial<Record<string, number>> = { Saturn: 4.6 };
+/** How high they bob where they weigh less. */
+const BOUNCE: Partial<Record<string, number>> = { Moon: 0.24, Mars: 0.1 };
+/** Somebody on a planet, and the animals they may count. */
+function settlers(name: Name, still: boolean) {
+  const crew = friends.flatMap(({ on }, index) => on === name ? [index] : []);
+  if (!crew.length) return null;
+  const height = (up: THREE.Vector3) => heightOn(name, up) - 1;
+  return { ...createFriends(crew, { place: (lat, lon) => pointOn([lat, lon]), height, tall: TALL_THERE, most: MOST[name] ?? 3.2, shore: -1, bounce: BOUNCE[name], gaze: 0.55 }, still), crew, flock: createFlock(height, still) };
+}
 
 /** Hoops of clay, one inside the other: how far out each one starts and ends, its colour, and how thick it is. */
 const HOOPS = {
@@ -58,7 +77,12 @@ export interface PlanetView {
     name: string; spin: THREE.Vector2;
     /** Which way the camera would face if it looked straight down, how much of the way there it is, and how close, from 0 to 1. */
     frame: THREE.Quaternion; share: number; close: number;
+    /** Keeps still while somebody there is talking. */
+    kept: boolean;
   } | null;
+  /** What one of the friends is acting out with the visitor. */
+  acting: { index: number; act: Act } | null;
+  delta: number;
   /** What is laid over the globe, in shares of the screen: left, top, right, bottom. */
   cover: readonly (readonly [number, number, number, number])[];
 }
@@ -72,7 +96,7 @@ export function createPlanets(still: boolean) {
   const group = new THREE.Group();
   const pieces = NAMES.map((name, i) => {
     const holder = new THREE.Group();
-    const { material, sunWay } = planetClay(name);
+    const { material, sunWay, shade } = planetClay(name);
     const plain = model(name, FAR_CUTS);
     const body = new THREE.Mesh(plain, material);
     body.rotation.order = 'XYZ';
@@ -80,11 +104,14 @@ export function createPlanets(still: boolean) {
     holder.visible = false;
     group.add(holder);
     return {
-      name, holder, body, plain, sunWay, at: new THREE.Vector3(), goal: new THREE.Vector3(), size: 0, want: 0, shown: 0, poked: -Infinity, dir: new THREE.Vector3(), turn: 0, spun: i, ground: 1,
+      name, holder, body, plain, sunWay, shade, at: new THREE.Vector3(), goal: new THREE.Vector3(), size: 0, want: 0, shown: 0, poked: -Infinity, dir: new THREE.Vector3(), turn: 0, spun: i, sway: 0, base: 0, tipped: 0, ground: 1,
       /** The finer model, worked up a bit at a time once somebody sets out for it. */
       work: null as ReturnType<typeof modelled> | null, fine: null as THREE.BufferGeometry | null,
+      /** Whoever lives there. They come out once somebody visits. */
+      home: undefined as ReturnType<typeof settlers> | undefined,
     };
   });
+  const homeOf = (index: number) => { const piece = pieces.find(({ name }) => name === friends[index]?.on); return piece?.home ? { piece, home: piece.home } : null; };
   const find = (name: Name) => pieces[NAMES.indexOf(name)]!;
   const saturn = find('Saturn');
   const uranus = find('Uranus');
@@ -105,6 +132,7 @@ export function createPlanets(still: boolean) {
   const [spot, globe, sun, east, tangent, toSun, near, far] = Array.from({ length: 8 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   const [facingEye, leaning, tip, level] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
   const below = new THREE.Vector3();
+  const inward = new THREE.Matrix4();
   let placed = 0;
   let before = 0;
   let named: { piece: (typeof pieces)[number]; until: number } | null = null;
@@ -172,6 +200,40 @@ export function createPlanets(still: boolean) {
       named = { piece: hit, until: now + 3500 };
       return hit.name;
     },
+    /** Whoever is on the line of sight on the planet being visited, or as near to it as `finger`, which is an angle. */
+    pokeFriend(ray: THREE.Ray, name: string, now: number, finger: number) {
+      const piece = pieces.find(piece => piece.name === name);
+      if (!piece?.home?.group.visible) return null;
+      piece.body.updateWorldMatrix(true, false);
+      const local = ray.clone().applyMatrix4(inward.copy(piece.body.matrixWorld).invert());
+      const ground = local.intersectSphere(new THREE.Sphere(new THREE.Vector3(), 1), new THREE.Vector3());
+      return piece.home.poke(local, ground ? ground.distanceTo(local.origin) + 0.2 : Infinity, now, (local.origin.length() - 1) * finger);
+    },
+    /** The one of the friends with this number, if they live out here and are out. */
+    friend(index: number) {
+      const at = homeOf(index);
+      if (!at?.home.group.visible) return null;
+      const { piece: { body }, home } = at;
+      body.updateWorldMatrix(true, false);
+      const { root } = home.spot(index);
+      const eye = body.worldToLocal(new THREE.Vector3().setFromMatrixPosition(group.matrixWorld));
+      return {
+        foot: body.localToWorld(root.position.clone()), head: body.localToWorld(home.above(index)), asleep: home.asleep(index),
+        facing: root.position.clone().normalize().dot(eye.sub(root.position)) > 0,
+      };
+    },
+    /** How far to turn a planet, round and towards you, to have a friend in the middle. */
+    towards(index: number) {
+      const at = homeOf(index);
+      if (!at) return null;
+      const up = at.home.spot(index).root.position.clone().normalize();
+      return { x: -Math.atan2(up.x, up.z) - at.piece.base, y: Math.asin(up.y) - at.piece.tipped };
+    },
+    /** How high above the ground that is, in its planet's radii, when `closeness` is how near you would come on the Earth. */
+    height: (closeness: number) => closeness * TALL_THERE / TALL,
+    settle(index: number, asleep: boolean) { homeOf(index)?.home.settle(index, asleep); },
+    perform(index: number, act: Act | null) { homeOf(index)?.home.perform(index, act); },
+    meet(index: number | null) { for (const { home } of pieces) home?.meet(index); },
     /** The one just poked, and the top of it in the world. */
     named(now: number) {
       if (!named || now > named.until || !named.piece.holder.visible) return null;
@@ -179,7 +241,7 @@ export function createPlanets(still: boolean) {
       return { name: piece.name, top: group.localToWorld(new THREE.Vector3(piece.holder.position.x, piece.holder.position.y + piece.shown * 1.2, piece.holder.position.z)) };
     },
     update(view: PlanetView) {
-      const { now, camera, up, across, distance, whole, dance, sky, held } = view;
+      const { now, camera, up, across, distance, whole, dance, sky, held, acting, delta } = view;
       if (!sky) return;
       const ease = still ? 1 : 1 - Math.exp(-Math.min(0.5, (now - before) / 1000) * 3);
       const passed = still ? 0 : Math.min(0.5, (now - before) / 1000);
@@ -211,6 +273,9 @@ export function createPlanets(still: boolean) {
           piece.work ??= modelled(name, NEAR_CUTS);
           const step = piece.work.next();
           if (step.done) { piece.fine = step.value; piece.work = null; }
+        } else if (mine && piece.home === undefined) {
+          piece.home = settlers(name, still);
+          if (piece.home) body.add(piece.home.group, piece.home.flock.group);
         }
         body.geometry = mine && piece.fine ? piece.fine : piece.plain;
         const push = spring((now - piece.poked) / 1000, still) + dance.x * 0.18 * Math.sin(dance.y + i);
@@ -230,19 +295,41 @@ export function createPlanets(still: boolean) {
         holder.quaternion.identity().slerp(facingEye, 1 - out).multiply(leaning.setFromAxisAngle(AHEAD, lean)).premultiply(tip);
         if (over) holder.quaternion.multiply(leaning.setFromAxisAngle(SIDE, over));
         // On the way there its best side comes round, and close up it keeps still.
-        piece.spun += passed * (name === 'Jupiter' || name === 'Saturn' ? 0.16 : 0.09) * (1 - (mine?.close ?? 0));
+        piece.spun += passed * (name === 'Jupiter' || name === 'Saturn' ? 0.16 : 0.09) * (mine?.kept ? 0 : 1 - (mine?.close ?? 0));
         const front = (RECIPES[name] as { front?: number }).front;
-        if (mine && mine.share < 1 && front !== undefined) {
-          const off = -THREE.MathUtils.degToRad(front) - piece.spun;
+        // With somebody at home it only sways, so that they stay in sight, and comes to rest with them in front of you.
+        const lived = friends.some(({ on }) => on === name);
+        if (!mine) piece.sway = 0;
+        else if (!mine.kept && mine.share === 1) piece.sway += passed * 0.25 * (1 - mine.close);
+        if (mine && front !== undefined && (mine.share < 1 || lived)) {
+          const off = 0.3 * Math.sin(piece.sway) * (1 - mine.close) - THREE.MathUtils.degToRad(front) - piece.spun;
           piece.spun += Math.atan2(Math.sin(off), Math.cos(off)) * (still ? 1 : 1 - Math.exp(-passed * 2.5));
         }
-        const spin = (name === 'Moon' ? 0.1 * Math.sin(time * 0.3) * (1 - (mine?.close ?? 0)) : piece.spun) + round;
+        piece.base = name === 'Moon' ? 0.1 * Math.sin(time * 0.3) * (1 - (mine?.close ?? 0)) : piece.spun;
+        const spin = piece.base + round;
         const tipped = name === 'Saturn' ? (sky.rings < 0 ? Math.min(-12, sky.rings) : Math.max(12, sky.rings)) : name === 'Uranus' ? sky.tipped : 0;
-        body.rotation.set(THREE.MathUtils.degToRad(tipped), spin, name === 'Saturn' && !still ? 0.03 * Math.sin(time * 0.4) : 0);
+        piece.tipped = THREE.MathUtils.degToRad(tipped);
+        body.rotation.set(piece.tipped, spin, name === 'Saturn' && !still ? 0.03 * Math.sin(time * 0.4) : 0);
         if (mine && mine.close > 0) {
           // What is under the middle of the screen, so that the camera keeps clear of it.
           below.copy(AHEAD).applyAxisAngle(SIDE, -over).applyQuaternion(level.copy(body.quaternion).invert());
           piece.ground += (heightOn(name, below) - piece.ground) * ease;
+        }
+        if (piece.home) {
+          const { home, shade } = piece;
+          // They come out as you arrive.
+          const here = mine ? smoothstep(mine.share, 0.5, 0.9) : 0;
+          home.group.visible = here > 0.02;
+          home.flock.group.visible &&= home.group.visible;
+          if (home.group.visible) {
+            body.updateWorldMatrix(true, false);
+            const eye = body.worldToLocal(below.setFromMatrixPosition(camera.matrixWorld));
+            home.update(now, delta, eye, Math.max(1, (eye.length() - 1) / GROWS) * here, dance);
+            const counting = acting?.act.show === 'flock' && home.crew.includes(acting.index) ? acting : null;
+            if (counting) { const { root, foot, size } = home.spot(counting.index); home.flock.meet(counting.index, friends[counting.index]!.near, root, foot, size); }
+            home.flock.update(counting?.act.passed ?? null, Boolean(counting?.act.numbered), delta);
+            shade([...home.casters, ...home.flock.casters]);
+          } else shade([]);
         }
         if (name === 'Jupiter') moons.forEach((moon, m) => {
           const { west, front } = sky.moons[m]!;

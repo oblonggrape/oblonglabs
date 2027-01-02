@@ -134,6 +134,8 @@ export const worded = (text: string, animal: Animal) => text.replaceAll('{one}',
 /** How somebody holds an arm. */
 export type Arm = 'hang' | 'hip' | 'wave';
 export interface Friend {
+  /** Where they live, if that is not the Earth. */
+  on?: 'Moon' | 'Mars' | 'Saturn';
   lat: number;
   lon: number;
   /** Plain forms, as in the Clay Wanderers drawings. Their shapes are in src/scripts/balldrop/forms.ts. */
@@ -163,4 +165,8 @@ export const friends: Friend[] = [
   { lat: 49, lon: 67, form: 'oval', color: SAND, arms: ['hang', 'hang'], blanket: INDIGO, asleep: true, teaches: 'clouds', near: 'sheep' },
   { lat: 19.5, lon: 76, form: 'trapezoid', color: OCHRE, arms: ['hang', 'wave'], blanket: MAUVE, teaches: 'belly', near: 'deer' },
   { lat: -24.5, lon: 133.5, form: 'diamond', color: SAGE, arms: ['hip', 'hang'], blanket: OCHRE, teaches: 'belly', near: 'kangaroo' },
+  // Further out, one to a planet.
+  { on: 'Moon', lat: 4, lon: 8, form: 'pebble', color: MAUVE, arms: ['hang', 'wave'], blanket: SAGE, teaches: 'count', near: 'sheep' },
+  { on: 'Mars', lat: 5, lon: -79, form: 'square', color: SLATE, arms: ['hip', 'hang'], blanket: OCHRE, teaches: 'belly', near: 'camel' },
+  { on: 'Saturn', lat: -9, lon: 0, form: 'square', color: TERRACOTTA, arms: ['hang', 'hang'], blanket: INDIGO, asleep: true, teaches: 'eyelids', near: 'reindeer' },
 ];

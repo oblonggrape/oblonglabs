@@ -23,8 +23,8 @@ function fence() {
   return merged(parts);
 }
 
-/** `ground` says how high the land is at a latitude and longitude. */
-export function createFlock(ground: (lat: number, lon: number) => number, still: boolean) {
+/** `height` says how high the ground is in a direction. */
+export function createFlock(height: (up: THREE.Vector3) => number, still: boolean) {
   const group = new THREE.Group();
   group.visible = false;
   const painted = paintedClay(0.6);
@@ -43,12 +43,12 @@ export function createFlock(ground: (lat: number, lon: number) => number, still:
   let open = 0;
   const spot = new THREE.Vector3();
   const rise = (x: number) => { const at = clamp(x + 3, 0, 5.999); const i = Math.floor(at); return lerp(lie[i]!, lie[i + 1]!, at - i); };
-  const inWorld = (x: number, y: number, z: number) => group.localToWorld(spot.set(x, y, z));
+  const onGround = (x: number, y: number, z: number) => spot.set(x, y, z).applyMatrix4(group.matrix);
 
   return {
     group,
     casters,
-    /** Sets the scene in front of somebody, `tall` in globe radii. */
+    /** Sets the scene in front of somebody, `tall` in the radii of the world they stand on. */
     meet(index: number, kind: Animal, root: THREE.Object3D, foot: number, tall: number) {
       if (who === index) return;
       who = index;
@@ -56,10 +56,9 @@ export function createFlock(ground: (lat: number, lon: number) => number, still:
       group.position.copy(root.position);
       group.quaternion.copy(root.quaternion);
       group.scale.setScalar(size);
-      group.updateMatrixWorld();
+      group.updateMatrix();
       lie = Array.from({ length: 7 }, (_, i) => {
-        const up = inWorld(i - 3, 0, AHEAD).normalize();
-        const high = 1 + ground(Math.asin(up.y) * THREE.MathUtils.RAD2DEG, Math.atan2(-up.z, up.x) * THREE.MathUtils.RAD2DEG);
+        const high = 1 + height(onGround(i - 3, 0, AHEAD).normalize());
         // The world falls away to either side, as well.
         return clamp((high - foot - 0.5 * ((i - 3) ** 2 + AHEAD ** 2) * size * size) / size, -1, 1);
       });
@@ -93,7 +92,7 @@ export function createFlock(ground: (lat: number, lon: number) => number, still:
         one.scale.setScalar(Math.max(0.001, big));
         pose(leap, clamp(x / 0.95, -1, 1) * Number(leap > 0), crouch);
         const caster = casters[i]!;
-        caster.up.copy(inWorld(x, 0, AHEAD)).normalize();
+        caster.up.copy(onGround(x, 0, AHEAD)).normalize();
         caster.wide = big * size * 0.5;
         caster.tall = big * size;
         caster.lift = leap * HIGH * size;
@@ -111,7 +110,7 @@ export function createFlock(ground: (lat: number, lon: number) => number, still:
         number.rotation.set(-0.15, -0.12, still ? 0 : 0.05 * Math.sin(into * 9));
       }
       const post = casters[3]!;
-      post.up.copy(inWorld(0, 0, AHEAD)).normalize();
+      post.up.copy(onGround(0, 0, AHEAD)).normalize();
       post.wide = open * size * 0.42;
       post.tall = open * size * 0.5;
     },

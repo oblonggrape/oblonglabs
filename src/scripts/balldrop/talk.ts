@@ -2,6 +2,9 @@
 // down together. They hardly ever speak first.
 import { friends, stepAt, techniques, worded, type Act, type Technique } from '../../data/calm';
 
+/** Who the visitor is with, and where: on the Earth, unless it says otherwise. */
+export interface Company { index: number; lat: number; lon: number; on?: string }
+
 /** What the bubble needs of the globe. */
 interface World {
   readonly lids: number;
@@ -22,7 +25,7 @@ const CLOSE_BY = 46;
 /** How near to come for each thing there is to see, in globe radii. */
 const CLOSE = { belly: 0.175, flock: 0.235, eyelids: 0.3 };
 
-export function createTalk(page: HTMLElement, world: () => World | null, onVisit: (friend: { lat: number; lon: number } | null) => void) {
+export function createTalk(page: HTMLElement, world: () => World | null, onVisit: (friend: Company | null) => void) {
   const find = <T extends HTMLElement>(name: string) => page.querySelector<T>(`[data-${name}]`)!;
   const box = find('talk');
   const words = find('talk-words');
@@ -101,7 +104,8 @@ export function createTalk(page: HTMLElement, world: () => World | null, onVisit
     // Whoever has talked to one knows that they can.
     hush();
     world()?.meet(index);
-    onVisit(world()?.friendSpot(index) ?? friend);
+    const { lat, lon } = world()?.friendSpot(index) ?? friend;
+    onVisit({ index, lat, lon, on: friend.on });
     const first = techniques.find(({ id }) => id === friend.teaches)!;
     offer(world()?.friendAt(index)?.asleep ? 'Zzz… mm? Trouble sleeping?' : 'I can’t settle down. Trouble sleeping, too?', [
       ['Yes', () => teach(first)],

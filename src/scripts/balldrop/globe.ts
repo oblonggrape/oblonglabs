@@ -32,6 +32,8 @@ const RAD = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
 /** How far above a planet's ground you can come, in its own radii. */
 const LANDED = 0.2;
+/** How near a tap has to be to somebody on a planet, in pixels: about a fingertip. */
+const FINGER = 22;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Matches the texture wrapping of THREE.SphereGeometry, so coordinates land on the right pixels. */
@@ -208,6 +210,10 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   let free = false;
   // A trip to a planet or a galaxy and back: where to (null for the Earth), from which pose, and how much of the way is done.
   // `near` is how far off it is, where 1 shows the whole of it, and `close` runs up to 1 as you come down to its ground.
+  /** Whoever the visitor is with on a planet, how near to come, and whether they have looked away since. */
+  let company: { index: number; closeness: number; loose: boolean } | null = null;
+  // How near it is easing to for them, or 0 to leave that to the visitor.
+  let drawn = 0;
   const trip = { to: null as string | null, from: new THREE.Vector3(), facing: new THREE.Quaternion(), frame: new THREE.Quaternion(), done: 1, near: 1, least: 0.5, close: 0, spin: new THREE.Vector2(), swung: new THREE.Vector2(), held: null as string | null };
   function travel(to: string | null) {
     if (to === trip.to) return;
@@ -231,6 +237,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   /** Closer or further away. Backing right off from a planet brings you home. */
   function pull(by: number) {
     if (!trip.to) { zoom = clampZoom(zoom * by); return; }
+    drawn = 0;
     trip.near = Math.max(trip.least, trip.near * by);
     if (trip.near > 2.8) travel(null);
   }
@@ -251,6 +258,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
       if (after > 0) pull(before / after);
     } else if (travelled > 4 && trip.to) {
+      if (company) company.loose = true;
       // It turns under the finger.
       const pace = 0.009 * Math.min(1, trip.near);
       trip.spin.x += dx * pace;
@@ -284,6 +292,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     const box = canvas.getBoundingClientRect();
     if (trip.to) {
       caster.setFromCamera(new THREE.Vector2((event.clientX - box.left) / width * 2 - 1, 1 - (event.clientY - box.top) / height * 2), camera);
+      const friend = trip.done === 1 ? planets?.pokeFriend(caster.ray, trip.to, performance.now(), FINGER / height * 2 * Math.tan(camera.fov * RAD / 2)) : null;
+      if (friend != null) { onFriend(friend); return; }
       const found = planets?.poke(caster.ray, performance.now());
       // The Earth in the background takes you home.
       if (!found && caster.ray.intersectSphere(ground, new THREE.Vector3())) { travel(null); return; }
@@ -366,6 +376,13 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     if (!trip.to && trip.done >= 1) { trip.held = null; return 0; }
     trip.done = Math.min(1, trip.done + delta / 2.6);
     const share = THREE.MathUtils.smootherstep(trip.done, 0, 1);
+    const ease = still ? 1 : 1 - Math.exp(-delta * 2.2);
+    const towards = trip.to && company && !company.loose ? planets?.towards(company.index) : null;
+    if (towards) {
+      // The short way round.
+      trip.spin.x += Math.atan2(Math.sin(towards.x - trip.spin.x), Math.cos(towards.x - trip.spin.x)) * ease;
+      trip.spin.y += (towards.y - trip.spin.y) * ease;
+    }
     trip.swung.lerp(trip.to ? trip.spin : new THREE.Vector2(), still ? 1 : 1 - Math.exp(-delta * 9));
     const planet = trip.to ? planets?.spot(trip.to) : null;
     const there = planet ?? (trip.to ? space?.spot(trip.to) : null);
@@ -379,6 +396,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       if (planet) {
         // How far up it is, in the planet's own radii.
         const whole = back / planet.size - 1;
+        if (drawn) trip.near *= Math.pow(Math.max(LANDED, drawn) / whole / trip.near, ease);
         const high = whole * trip.near;
         trip.least = LANDED / whole;
         trip.close = 1 - THREE.MathUtils.smoothstep(high, LANDED, 2.2);
@@ -490,23 +508,24 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       reading.drawImage(map, (lon + 180) / 360 * map.width - 2, (90 - lat) / 180 * map.height - 2, 4, 4, 0, 0, 1, 1);
       return reading.getImageData(0, 0, 1, 1).data[0]! / 255 * 0.032 - 0.006;
     };
+    const height = (up: THREE.Vector3) => ground(Math.asin(up.y) / RAD, Math.atan2(-up.z, up.x) / RAD);
     volcanoes = createVolcanoes(onGlobe, ground, ups, still);
     volcanoes.setEruptions(eruptions);
     props.add(volcanoes.group);
     thunder = createStorms(still);
     thunder.setStorms(storms);
     props.add(thunder.group);
-    friends = createFriends(onGlobe, ground, [
+    friends = createFriends(friendList.flatMap(({ on }, index) => on ? [] : [index]), { place: onGlobe, height, blocks: [
       ...data.trees.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.005 * size })), ...data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.02 * size })),
       ...bases.map(({ up }) => ({ up, wide: 0.0215 })), ...landmarks.casters.map(({ up }) => ({ up, wide: 0.014 })),
-    ], still);
-    flock = createFlock(ground, still);
+    ] }, still);
+    flock = createFlock(height, still);
     eyelids = createEyelids(still);
     props.add(friends.group, flock.group);
     cats = createCats(onGlobe, ground, [
       ...bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })),
       // They keep off whoever is hopping by, too.
-      ...friendList.map(({ lat, lon }, index) => ({ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) })),
+      ...friendList.flatMap(({ on, lat, lon }, index) => on ? [] : [{ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) }]),
     ], still);
     props.add(cats.group);
     flyers = createSky(1 + CLAY_GROUND, still);
@@ -604,6 +623,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     if (landmarks && herd && flyers && volcanoes && friends && cats && flock && thunder) [...landmarks.casters, ...herd.casters, ...flyers.casters, ...volcanoes.casters, ...friends.casters, ...cats.casters, ...flock.casters, ...thunder.casters].forEach((caster, i) => shade?.set(stops.length * 3 + i, caster));
   }
 
+  const crewOf = (index: number) => friendList[index]!.on ? planets : friends;
   let clock = performance.now();
   return {
     load,
@@ -669,27 +689,49 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     setSky(next: Heavens, over: PlanetView['cover']) { above = next; cover = over; },
     /** Where the cats have got to. */
     cats() { return cats?.where() ?? null; },
-    /** The tiny friends: see friends.ts. */
-    settle(index: number, asleep: boolean) { friends?.settle(index, asleep); },
+    /** The tiny friends: see friends.ts. Some of them live on the planets. */
+    settle(index: number, asleep: boolean) { crewOf(index)?.settle(index, asleep); },
     /** What one is acting out with the visitor, or null once they are done. */
     perform(index: number, act: Act | null) {
-      if (acting && acting.index !== index) friends?.perform(acting.index, null);
-      friends?.perform(index, act);
+      if (acting && acting.index !== index) crewOf(acting.index)?.perform(acting.index, null);
+      crewOf(index)?.perform(index, act);
       acting = act && { index, act };
     },
     /** How far the visitor's eyes are closed, from 0 to 1. */
     get lids() { return eyelids?.shut ?? 0; },
     /** Just above a friend's head on the screen and how tall it is there, or null when it is round the back, or not here yet. */
     friendAt(index: number) {
+      const { on } = friendList[index]!;
+      if (on) {
+        const one = trip.to === on && trip.done === 1 ? planets?.friend(index) : null;
+        if (!one?.facing) return null;
+        const at = project(one.head);
+        return { ...at, tall: project(one.foot).y - at.y, asleep: one.asleep };
+      }
+      if (trip.to) return null;
       const root = friends?.spot(index).root.position;
       if (!friends || !root || !facing(root)) return null;
       const at = project(friends.above(index));
       return { ...at, tall: project(root).y - at.y, asleep: friends.asleep(index) };
     },
     /** Where a friend has wandered to. */
-    friendSpot: (index: number) => friends?.where(index) ?? null,
+    friendSpot: (index: number) => friendList[index]!.on ? null : friends?.where(index) ?? null,
     /** Stops one in its tracks for a talk, or null to let them all wander again. */
-    meet(index: number | null) { friends?.meet(index); },
+    meet(index: number | null) {
+      const on = index !== null && friendList[index]!.on;
+      friends?.meet(on ? null : index);
+      planets?.meet(on ? index : null);
+      if (!on) { company = null; drawn = 0; }
+    },
+    /** Turns the planet being visited to one of its friends, and comes as near as `closeness` would be on the Earth. */
+    join(index: number, closeness: number) {
+      if (company?.index === index && company.closeness === closeness) return;
+      company = { index, closeness, loose: false };
+      drawn = planets?.height(closeness) ?? 0;
+    },
+    /** The planet or galaxy they are at or on the way to, and whether they have got there. */
+    get at() { return trip.to; },
+    get arrived() { return Boolean(trip.to) && trip.done === 1; },
     /** Volcanoes that are active today. */
     setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
     /** Storms that are raging right now. */
@@ -823,7 +865,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       if (friends && flock && eyelids) {
         const { index, act } = acting ?? { index: 0, act: null };
         const near = friendList[index]!.near;
-        const counting = act?.show === 'flock';
+        const counting = act?.show === 'flock' && !friendList[index]!.on;
         if (counting) { const { root, foot, size } = friends.spot(index); flock.meet(index, near, root, foot, size); }
         flock.update(counting ? act!.passed : null, Boolean(act?.numbered), delta);
         eyelids.update(act?.show === 'eyelids' ? act : null, near, camera.aspect, delta);
@@ -842,7 +884,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       camera.updateMatrixWorld();
       planets?.update({
         now, camera, up: target, across: new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), distance: pulled, whole: farthest,
-        dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung, frame: trip.frame, share: seen, close: trip.close * seen } : null,
+        dark, dance: uniforms.dance.value, sky: above, cover, held: trip.held ? { name: trip.held, spin: trip.swung, frame: trip.frame, share: seen, close: trip.close * seen, kept: Boolean(company && !company.loose) } : null,
+        acting, delta,
       });
       placeDrops(delta);
       ball.rotation.y += delta * 0.8;
