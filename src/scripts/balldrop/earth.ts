@@ -1,7 +1,7 @@
 // What /earth/ has in place of a countdown: a clay card with the weather where the visitor is, which folds away
 // to a little tab, and behind it the time and weather around the world.
 import { stops, type Stop } from '../../data/balldrop';
-import { breeze, degrees, findTowns, forecastFor, glance, lookOf, pressSky, townBy, townOf, usesFahrenheit, type Forecast, type Spot } from './forecast';
+import { breeze, degrees, findTowns, forecastFor, glance, lookOf, lyingSnow, pressSky, townBy, townOf, usesFahrenheit, type Forecast, type Spot } from './forecast';
 import { writeClay } from './letters';
 import { solarAltitude } from './time';
 
@@ -126,7 +126,8 @@ export function createEarth(page: HTMLElement, clock: () => number, home: Stop, 
       say(find('degrees'), `${warmth}°`);
       find('minus').hidden = warmth >= 0;
       writeClay(find('clay-degrees'), String(Math.abs(warmth)));
-      say(find('forecast-more'), `Feels like ${degrees(forecast.feels, fahrenheit)}° · High ${degrees(forecast.high, fahrenheit)}° · Low ${degrees(forecast.low, fahrenheit)}° · Wind ${breeze(forecast.wind, fahrenheit)} · Humidity ${Math.round(forecast.humidity)}%`);
+      const snow = lyingSnow(forecast.snow, fahrenheit);
+      say(find('forecast-more'), `${snow && `${snow} · `}Feels like ${degrees(forecast.feels, fahrenheit)}° · High ${degrees(forecast.high, fahrenheit)}° · Low ${degrees(forecast.low, fahrenheit)}° · Wind ${breeze(forecast.wind, fahrenheit)} · Humidity ${Math.round(forecast.humidity)}%`);
       const there = forecast.zone;
       find('hours').replaceChildren(...forecast.hours.map(({ time, temperature, look }) => {
         const [item, label, square, warm] = ['li', 'span', 'i', 'b'].map(tag => document.createElement(tag)) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];

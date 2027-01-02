@@ -1,6 +1,6 @@
 // Soft shadows on the clay ground, thrown away from the studio light by everything standing on it.
 import * as THREE from 'three';
-import { AFTER_GROUND, common, multiplies, poking, shadeOver } from './clay';
+import { AFTER_GROUND, common, multiplies, poking, shadeOver, snowy } from './clay';
 
 /** What throws a shadow: where it stands, how wide it is, how tall, and how far off the ground it hangs. */
 export interface Caster { up: THREE.Vector3; wide: number; tall: number; lift?: number }
@@ -11,6 +11,7 @@ const vertex = `
   varying vec2 vSpot; varying float vDark;
   ${common}
   ${poking}
+  ${snowy}
   void main() {
     vec3 dir = spot.xyz;
     float high = dot(key, dir);
@@ -25,6 +26,7 @@ const vertex = `
     float aside = position.y * wide * (1.0 - 0.4 * ahead * step(0.0001, rise.x));
     vec3 at = normalize(dir + away * along + cross(dir, away) * aside);
     float ground = textureLod(shapeMap, uvOf(at), 1.6).r * SPAN + LOW - poked(at) * pokeDeep;
+    ground += snowTop(at, smoothstep(0.44, 0.54, textureLod(shapeMap, uvOf(at), 0.5).g));
     vec4 seen = viewMatrix * vec4(at * (1.0 + ground), 1.0);
     seen.xyz *= 1.0 - 0.003 / length(seen.xyz);
     vSpot = position.xy;
@@ -62,7 +64,7 @@ function patch(sides: number, rings: number) {
   return geometry;
 }
 
-type Shared = Record<'shapeMap' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep', THREE.IUniform>;
+type Shared = Record<'shapeMap' | 'snowfall' | 'settled' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep', THREE.IUniform>;
 
 export function createShadows(shared: Shared, count: number, { sides = 24, rings = 4, strength = 0.95 } = {}) {
   const geometry = patch(sides, rings);
@@ -71,9 +73,9 @@ export function createShadows(shared: Shared, count: number, { sides = 24, rings
   geometry.setAttribute('spot', spot);
   geometry.setAttribute('rise', rise);
   geometry.instanceCount = count;
-  const { shapeMap, key, pokes, pokeWide, pokeDeep } = shared;
+  const { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep } = shared;
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { shapeMap, key, pokes, pokeWide, pokeDeep, strength: { value: strength } },
+    uniforms: { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep, strength: { value: strength } },
     vertexShader: vertex, fragmentShader: fragment, side: THREE.DoubleSide, ...multiplies,
   }));
   mesh.frustumCulled = false;

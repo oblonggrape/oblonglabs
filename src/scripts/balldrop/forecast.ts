@@ -52,12 +52,18 @@ export function usesFahrenheit(language: string) {
   try { return ['US', 'BS', 'BZ', 'FM', 'KY', 'LR', 'MH', 'PW'].includes(new Intl.Locale(language).maximize().region ?? ''); } catch { return false; }
 }
 
+/** How much snow there is on the ground, or nothing where it is too little to see. */
+export function lyingSnow(metres: number, fahrenheit: boolean) {
+  const deep = Math.round(metres * (fahrenheit ? 39.37 : 100));
+  return deep < 1 ? '' : `${deep} ${fahrenheit ? 'in' : 'cm'} of snow on the ground`;
+}
+
 export interface Hourly { time: number; temperature: number; look: Look }
-export interface Forecast { zone: string; temperature: number; feels: number; humidity: number; wind: number; high: number; low: number; look: Look; hours: Hourly[] }
+export interface Forecast { zone: string; temperature: number; feels: number; humidity: number; wind: number; snow: number; high: number; low: number; look: Look; hours: Hourly[] }
 
 interface Reply {
   timezone: string;
-  current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; wind_speed_10m: number; weather_code: number; is_day: number };
+  current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; wind_speed_10m: number; snow_depth?: number | null; weather_code: number; is_day: number };
   hourly: { time: number[]; temperature_2m: number[]; weather_code: number[]; is_day: number[] };
   daily: { temperature_2m_max: number[]; temperature_2m_min: number[] };
 }
@@ -68,7 +74,7 @@ export function readForecast(reply: Reply, now: number): Forecast {
   const first = Math.max(0, hourly.time.findIndex(time => time * 1000 > now));
   return {
     zone: reply.timezone,
-    temperature: current.temperature_2m, feels: current.apparent_temperature, humidity: current.relative_humidity_2m, wind: current.wind_speed_10m,
+    temperature: current.temperature_2m, feels: current.apparent_temperature, humidity: current.relative_humidity_2m, wind: current.wind_speed_10m, snow: current.snow_depth ?? 0,
     // It can be warmer or colder right now than the day was meant to get.
     high: Math.max(daily.temperature_2m_max[0]!, current.temperature_2m), low: Math.min(daily.temperature_2m_min[0]!, current.temperature_2m),
     look: lookOf(current.weather_code, current.is_day === 1),
@@ -91,7 +97,7 @@ export function forecastFor({ lat, lon }: Spot): Promise<Forecast> {
   if (had && Date.now() - had.at < FRESH) return had.forecast;
   const forecast = ask<Reply>(FORECAST, {
     latitude: lat.toFixed(2), longitude: lon.toFixed(2), timezone: 'auto', timeformat: 'unixtime', forecast_days: '2',
-    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day',
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,snow_depth,weather_code,is_day',
     hourly: 'temperature_2m,weather_code,is_day', daily: 'temperature_2m_max,temperature_2m_min',
   }).then(reply => readForecast(reply, Date.now()));
   kept.set(key, { at: Date.now(), forecast });

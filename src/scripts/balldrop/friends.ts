@@ -113,6 +113,8 @@ export interface Footing {
   place: (lat: number, lon: number) => THREE.Vector3;
   /** How high the ground is in a direction, above or below 1. */
   height: (up: THREE.Vector3) => number;
+  /** How thick the snow on it is. */
+  snow?: (up: THREE.Vector3) => number;
   blocks?: Block[];
   /** How tall they are there, and how many times that they grow as you pull back. */
   tall?: number;
@@ -126,7 +128,7 @@ export interface Footing {
 }
 
 /** Sets down the friends with the numbers `crew` in the list. */
-export function createFriends(crew: number[], { place, height, blocks = [], tall = TALL, most = 2.1, shore = SHORE, bounce = 0.03, gaze = 0 }: Footing, still: boolean) {
+export function createFriends(crew: number[], { place, height, snow = () => 0, blocks = [], tall = TALL, most = 2.1, shore = SHORE, bounce = 0.03, gaze = 0 }: Footing, still: boolean) {
   const scale = tall / TALL;
   const group = new THREE.Group();
   const painted = paintedClay(0.6);
@@ -187,7 +189,7 @@ export function createFriends(crew: number[], { place, height, blocks = [], tall
       near: blocks.filter(block => block.up.angleTo(home) < (ROAM + 0.02) * scale + block.wide),
       // x is east and y north of home, and `way` the direction it is off in: 0 to the south, where the camera looks from.
       x: 0, y: 0, to: { x: 0, y: 0 }, way: 0, pace: 0, steps: index, turned: 0, until: 2000 + index * 900, walking: false,
-      foot: 1 + height(home) - 0.0006 * scale, sleep: friend.asleep ? 1 : 0, goal: friend.asleep ? 1 : 0, breath: 0, act: null as Act | null, lying: 0, bed: null as ReturnType<typeof lieDown> | null, size: tall,
+      foot: 1 + height(home) + snow(home) - 0.0006 * scale, sleep: friend.asleep ? 1 : 0, goal: friend.asleep ? 1 : 0, breath: 0, act: null as Act | null, lying: 0, bed: null as ReturnType<typeof lieDown> | null, size: tall,
     };
   });
   type One = typeof all[number];
@@ -310,7 +312,7 @@ export function createFriends(crew: number[], { place, height, blocks = [], tall
           one.x += dx / left * step;
           one.y += dy / left * step;
           one.steps += step / size * 8.5;
-          one.foot = 1 + height(upAt(one, one.x, one.y, up)) - 0.0006 * scale;
+          one.foot = 1 + height(upAt(one, one.x, one.y, up)) + snow(up) - 0.0006 * scale;
         }
         const stride = one.pace;
         // They keep their face to the front, and only turn part of the way to where they are going.

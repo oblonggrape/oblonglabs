@@ -216,7 +216,7 @@ function heart() {
 }
 
 /** `ground` says how high the land is at a latitude and longitude, and `obstacles` are to be walked round. */
-export function createCats(place: (lat: number, lon: number) => THREE.Vector3, ground: (lat: number, lon: number) => number, obstacles: Obstacle[], still: boolean) {
+export function createCats(place: (lat: number, lon: number) => THREE.Vector3, ground: (lat: number, lon: number) => number, snow: (up: THREE.Vector3) => number, obstacles: Obstacle[], still: boolean) {
   const group = new THREE.Group();
   const home = place(HOME.lat, HOME.lon).normalize();
   const east = v(0, 1, 0).cross(home).normalize();
@@ -344,7 +344,7 @@ export function createCats(place: (lat: number, lon: number) => THREE.Vector3, g
         const { root, trunk, skull, plume, open, shut, legs, hearts, caster, loose, index, coat } = cat;
         const { up } = caster;
         upAt(cat.x, cat.y, up);
-        const foot = 1 + height(cat.x, cat.y) - 0.0005;
+        const foot = 1 + height(cat.x, cat.y) + snow(up) - 0.0005;
         const size = SCALE * coat.size * scale;
         root.visible = toEye.copy(eye).normalize().dot(up) > -0.05;
         caster.wide = root.visible ? size * 0.75 : 0;

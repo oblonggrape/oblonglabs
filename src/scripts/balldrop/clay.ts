@@ -26,7 +26,7 @@ export interface ClayProps {
   pasture: { south: number; west: number; step: number; columns: number; heights: number[] };
 }
 
-type Moving = Record<'shapeMap' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
+type Moving = Record<'shapeMap' | 'snowfall' | 'settled' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
 
 // LOW and SPAN are the numbers the heights are packed with in scripts/balldrop-clay.mjs.
 export const common = `
@@ -50,6 +50,52 @@ export const poking = `
     }
     return sum;
   }`;
+
+/** The pale clay is the colour of cream, with stains in it. This is snow. */
+const WHITE = 'vec3 white(vec3 pale) { return mix(pale * vec3(1.06, 1.31, 1.64), vec3(0.79, 0.85, 0.92), 0.7); }';
+// The snow and ice lying on the world today, which scripts/balldrop-snow.mjs maps: how much of the land is under snow,
+// how much of the water is frozen, and how deep the snow is. `settled` is 0 until the map of it is here.
+/** How thick the snow is, in globe radii: a dusting, two metres of it, and ice on the sea. */
+export const SLAB = { thin: 0.0036, thick: 0.0074, ice: 0.0018 };
+/** How thick the snow is in a direction, worked out as `slab` does below, for whatever has to stand on it. */
+export function readSnow(map: CanvasImageSource) {
+  const [W, H] = [1024, 512];
+  const context = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(map, 0, 0, W, H);
+  const { data } = context.getImageData(0, 0, W, H);
+  const thick = Float32Array.from({ length: W * H }, (_, i) => {
+    const over = Math.min(1, Math.max(0, (data[i * 4]! / 255 - 0.48) / 0.36));
+    return Math.sqrt(over * (2 - over)) * (SLAB.thin + (SLAB.thick - SLAB.thin) * data[i * 4 + 2]! / 255);
+  });
+  return (up: THREE.Vector3) => {
+    const x = (Math.atan2(-up.z, up.x) / (Math.PI * 2) + 0.5) * W - 0.5, y = (0.5 - Math.asin(THREE.MathUtils.clamp(up.y, -1, 1)) / Math.PI) * H - 0.5;
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    const at = (i: number, j: number) => thick[THREE.MathUtils.clamp(y0 + j, 0, H - 1) * W + (x0 + i + W) % W]!;
+    const { lerp } = THREE.MathUtils;
+    return lerp(lerp(at(0, 0), at(1, 0), x - x0), lerp(at(0, 1), at(1, 1), x - x0), y - y0);
+  };
+}
+export const snowy = `
+  ${WHITE}
+  uniform sampler2D snowfall; uniform float settled;
+  // A map read along smooth curves instead of from square to square, whose corners show up close as the teeth of a comb.
+  vec4 curved(sampler2D map, vec2 uv, float lod) {
+    vec2 size = vec2(textureSize(map, int(lod)));
+    vec2 at = uv * size - 0.5; vec2 f = fract(at); at -= f;
+    vec2 a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, d = f * f * f / 6.0;
+    vec2 b = 2.0 / 3.0 - f * f + 0.5 * f * f * f;
+    vec2 low = a + b, high = 1.0 - low;
+    vec2 from = (at - 0.5 + b / low) / size, to = (at + 1.5 + d / high) / size;
+    return mix(mix(textureLod(map, to, lod), textureLod(map, vec2(from.x, to.y), lod), low.x),
+               mix(textureLod(map, vec2(to.x, from.y), lod), textureLod(map, from, lod), low.x), low.y);
+  }
+  float snowOn(vec3 dir) { return settled * smoothstep(0.35, 0.65, textureLod(snowfall, uvOf(dir), 1.0).r); }
+  // It is a slab laid on top: as round at its rim as a cloud, and thicker where the snow is deeper.
+  float rim(float amount) { float in_ = clamp((amount - 0.48) / 0.36, 0.0, 1.0); return sqrt(in_ * (2.0 - in_)); }
+  float slab(vec3 lies, float land) { return settled * mix(${SLAB.ice} * rim(lies.g), mix(${SLAB.thin}, ${SLAB.thick}, lies.b) * rim(lies.r), land); }
+  // One look is enough to tell that there is none for miles, as in most of the world.
+  bool bare(vec2 uv, float lod) { vec2 any = textureLod(snowfall, uv, lod + 1.0).rg; return settled == 0.0 || any.x + any.y < 0.02; }
+  float snowTop(vec3 dir, float land) { vec2 uv = uvOf(dir); return bare(uv, 0.0) ? 0.0 : slab(curved(snowfall, uv, 0.0).rgb, land); }`;
 
 // The real clouds overhead, as `weather.ts` reads them: two hours and how far it is from one to the other. They part
 // where they would come between you and the place you are looking at, and `gathered` runs from 0 to 1 as they first form.
@@ -101,6 +147,7 @@ export const clayVertex = `
   varying vec3 vWorld;
   ${common}
   ${poking}
+  ${snowy}
   // The height, blended with its surroundings in a circle. Read straight from the map, slanting cliffs come out in steps.
   float smoothed(vec3 dir) {
     vec2 uv = uvOf(dir);
@@ -117,8 +164,12 @@ export const clayVertex = `
     // See groundMesh: x and y are a direction along the ground, and z how far out to go.
     float away = position.z * reach;
     vec3 dir = normalize(facing * vec3(position.xy * sin(away), cos(away)));
-    float height = smoothed(dir) * SPAN + LOW - poked(dir) * pokeDeep;
-    vWorld = (modelMatrix * vec4(dir * (1.0 + height), 1.0)).xyz;
+    float height = smoothed(dir) * SPAN + LOW;
+    // A river keeps itself a way open through the snow.
+    float dry = smoothstep(0.002, 0.0095, height);
+    float snow = snowTop(dir, dry);
+    if (snow > 0.0) height += snow * (1.0 - dry * smoothstep(0.06, 0.4, curved(shapeMap, uvOf(dir), 1.0).b));
+    vWorld = (modelMatrix * vec4(dir * (1.0 + height - poked(dir) * pokeDeep), 1.0)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
 
@@ -193,21 +244,10 @@ export const clayFragment = `
   ${pressed}
   ${poking}
   ${overhead}
+  ${snowy}
   // Where one clay meets another, a thumb has dragged the one over the other: the edge follows the strokes.
   float thumbed(float amount, float strokes) {
     return mix(amount, smoothstep(0.24, 0.76, amount + strokes * 1.5 * amount * (1.0 - amount)), 0.75);
-  }
-
-  // A map read along smooth curves instead of from square to square, whose corners show up close as the teeth of a comb.
-  vec4 curved(sampler2D map, vec2 uv, float lod) {
-    vec2 size = vec2(textureSize(map, int(lod)));
-    vec2 at = uv * size - 0.5; vec2 f = fract(at); at -= f;
-    vec2 a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, d = f * f * f / 6.0;
-    vec2 b = 2.0 / 3.0 - f * f + 0.5 * f * f * f;
-    vec2 low = a + b, high = 1.0 - low;
-    vec2 from = (at - 0.5 + b / low) / size, to = (at + 1.5 + d / high) / size;
-    return mix(mix(textureLod(map, to, lod), textureLod(map, vec2(from.x, to.y), lod), low.x),
-               mix(textureLod(map, vec2(to.x, from.y), lod), textureLod(map, from, lod), low.x), low.y);
   }
 
   void main() {
@@ -260,6 +300,28 @@ export const clayFragment = `
     if (curvy > 0.0) slope = mix(slope, (east * (curved(shapeMap, uv + du, lod).r - curved(shapeMap, uv - du, lod).r)
       + north * (curved(shapeMap, uv + dv, lod).r - curved(shapeMap, uv - dv, lod).r)) * SPAN / (2.0 * e), curvy);
 
+    // White clay patted on over whatever is there, and rolled over at its edge.
+    float lying = 0.0, floe = 0.0, skirt = 0.0, deep = 0.0;
+    float soften = max(0.0, lod - 1.0);
+    if (!bare(uv, soften)) {
+      vec3 lies = curved(snowfall, uv, soften).rgb;
+      if (lies.r + lies.g > 0.02) {
+        float crisp = mix(0.03, 0.2, smoothstep(0.0, 2.6, lod));
+        vec2 on = smoothstep(vec2(0.5 - crisp), vec2(0.5 + crisp), lies.rg) * settled;
+        lying = on.x; floe = on.y; deep = lies.b;
+        float some = mix(lies.g, lies.r, land);
+        // The dark line where it meets the ground.
+        skirt = smoothstep(0.26, 0.5, some) * settled;
+        if (some > 0.3 && some < 0.97) {
+          vec2 su = du * 0.75, sv = dv * 0.75;
+          slope = slope * (1.0 - 0.5 * on.x * land) + (east * (slab(curved(snowfall, uv + su, soften).rgb, land) - slab(curved(snowfall, uv - su, soften).rgb, land))
+            + north * (slab(curved(snowfall, uv + sv, soften).rgb, land) - slab(curved(snowfall, uv - sv, soften).rgb, land))) / (1.5 * e);
+        }
+        // Deep snow fills in the lie of the land.
+        slope *= 1.0 - 0.35 * lying * land * deep;
+      }
+    }
+
     // The sides of a thumbprint.
     float dent = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -287,6 +349,9 @@ export const clayFragment = `
       shade = max(shade, smoothstep(-0.0004, 0.0019 + 0.16 * step_, there - here - step_ * climb) * (1.0 - 0.07 * float(i)));
     }
 
+    // The snow throws one too, just past its edge.
+    if (skirt > 0.0 && lying < 0.99) shade = max(shade, 0.85 * smoothstep(0.42, 0.62, textureLod(snowfall, uvOf(normalize(dir + across * 0.0042)), soften).r) * settled * land * (1.0 - lying));
+
     // Your clay, a tile about a fifth of the way from the equator to the pole across.
     vec3 p = dir * 2.8 + vec3(0.37, 0.61, 0.19); vec3 px = dFdx(p); vec3 py = dFdy(p);
     float ice = 1.0 - laid.a;
@@ -310,11 +375,14 @@ export const clayFragment = `
       ground = mix(ground, dry, yellow);
     }
     if (stony > 0.004) ground = mix(ground, clay(rockClay, p, px, py, dir, weight), stony);
+    // The ground shows through a dusting, and the darkness of the trees through all but the deepest snow.
+    ground *= 1.0 - 0.4 * skirt * (1.0 - lying);
+    if (lying > 0.004) ground = mix(ground, white(clay(snowClay, p, px, py, dir, weight)), lying * mix(0.93, 1.0, smoothstep(0.1, 0.32, deep)) * (1.0 - 0.25 * woods * (1.0 - deep)));
     // A river is a length of blue pressed in: a clean edge close to, with a seam along it.
     float river = mix(shape.b, smoothstep(0.34, 0.62, shape.b), close);
     ground = mix(ground * (1.0 - 0.4 * close * smoothstep(0.02, 0.34, shape.b)), blue * 0.96, river);
     if (ice > 0.004) {
-      vec3 frost = clay(snowClay, p, px, py, dir, weight);
+      vec3 frost = white(clay(snowClay, p, px, py, dir, weight));
       // Blue where the ice meets the water.
       float rim = 1.0 - smoothstep(1.0, 7.0, inland);
       if (rim > 0.004) frost = mix(frost, clay(glacialClay, p, px, py, dir, weight), rim);
@@ -325,6 +393,8 @@ export const clayFragment = `
     // Turquoise in the shallows, but only a breath of it.
     float shallow = smoothstep(-7.0, -1.5, inland) * (1.0 - land * land);
     if (shallow > 0.004) sea = mix(sea, clay(coastClay, p, px, py, dir, weight), 0.1 * shallow);
+    // Ice on the water keeps some blue in it, so the land still shows.
+    if (floe > 0.004) sea = mix(sea, mix(clay(glacialClay, p, px, py, dir, weight), white(clay(snowClay, p, px, py, dir, weight)), 0.4) * vec3(0.78, 0.9, 1.0), floe);
     // The slab presses a crease into the sea where they meet: deep blue, as the clay in it is still blue.
     sea *= mix(vec3(0.34, 0.4, 0.56), vec3(1.0), smoothstep(0.0, 5.5, -inland));
     vec3 color = mix(sea, ground, land);
@@ -335,7 +405,7 @@ export const clayFragment = `
     float shut = (0.55 * hollow + 0.45 * valley) * land;
     color = pow(color, vec3(1.0 + 0.22 * shut)) * (1.0 - 0.24 * shut);
     color *= 1.0 - 0.22 * clamp(dent, 0.0, 1.0);
-    color *= 1.0 + strokes * mix(0.15, 0.4, land) * (1.0 - 0.6 * ice);
+    color *= 1.0 + strokes * mix(0.15, 0.4, land) * (1.0 - max(0.6 * ice, 0.8 * mix(floe, lying, land)));
     // The shadow of the clouds, thrown away from the light.
     if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.55, 0.57, 0.67), smoothstep(-0.24, 0.2, cloudAt(normalize(dir + across * 0.03), 1.5).x));
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
@@ -367,9 +437,10 @@ export const clayFragment = `
 
 const propVertex = `
   uniform sampler2D shapeMap; uniform vec2 dance;
-  varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade;
+  varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade; varying float vSnow;
   ${common}
   ${poking}
+  ${snowy}
   float groundAt(vec3 dir) { return textureLod(shapeMap, uvOf(dir), 2.0).r * SPAN; }
   void main() {
     vec3 outward = normalize(instanceMatrix[3].xyz);
@@ -383,6 +454,7 @@ const propVertex = `
     vWorld = world.xyz;
     vFace = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
     vShape = position;
+    vSnow = snowOn(outward);
     // No two are quite the same shade.
     vShade = color * (0.9 + 0.2 * fract(float(gl_InstanceID) * 0.618));
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -390,7 +462,8 @@ const propVertex = `
 
 const propFragment = `
   uniform sampler2D body; uniform sampler2D snowClay; uniform float snowLine; uniform vec3 tint;
-  varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade;
+  varying vec3 vWorld; varying vec3 vFace; varying vec3 vShape; varying vec3 vShade; varying float vSnow;
+  ${WHITE}
   ${SHEET}
   ${studio}
   ${pressed}
@@ -401,7 +474,8 @@ const propFragment = `
     vec3 p = vWorld * 11.0; vec3 px = dFdx(p); vec3 py = dFdy(p);
     // The snow runs down in fat fingers.
     float drip = 0.34 * pow(max(cos(atan(vShape.x, vShape.z) * 5.0), 0.0), 2.0);
-    float over = vShape.y - snowLine + drip;
+    // Where the ground is white too, it reaches well down the sides.
+    float over = vShape.y - min(snowLine, vSnow > 0.01 ? mix(1.9, 0.62, vSnow) : 9.0) + drip;
     float crisp = max(fwidth(over), 0.004);
     float snow = smoothstep(-crisp, crisp, over);
     vec3 face = normalize(vFace);
@@ -411,7 +485,7 @@ const propFragment = `
     float brim = snow * (1.0 - smoothstep(0.0, 0.13, over));
     vec3 normal = normalize(face - worked * 0.8 - dir * 0.55 * brim);
     vec3 rocky = clay(body, p, px, py, dir, weight) * tint * vShade * mix(0.6, 1.0, smoothstep(0.0, 0.12, -over));
-    vec3 albedo = mix(rocky, clay(snowClay, p, px, py, dir, weight), snow) * mix(1.0, open, 0.75);
+    vec3 albedo = mix(rocky, white(clay(snowClay, p, px, py, dir, weight)), snow) * mix(1.0, open, 0.75);
     // Darker where it meets the ground.
     albedo *= mix(0.76, 1.0, smoothstep(-0.2, 0.55, vShape.y));
     gl_FragColor = vec4(shine(albedo, normal, 1.0), 1.0);
@@ -430,16 +504,19 @@ function shaded(geometry: THREE.BufferGeometry, shade: (index: number) => number
 // The trees are your pictures of them, stood up facing you.
 const treeVertex = `
   attribute float kind; uniform vec2 dance;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound; varying float vSnow;
+  ${common}
   ${poking}
+  ${snowy}
   void main() {
     vRise = position.y;
     // No two are quite the same shade.
     vShade = 0.86 + 0.26 * fract(float(gl_InstanceID) * 0.618);
     vWorld = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vOut = normalize(vWorld);
+    vSnow = snowOn(vOut);
     float push = poked(vOut);
-    vWorld -= vOut * push * pokeDeep;
+    vWorld += vOut * (snowTop(vOut, 1.0) * 0.8 - push * pokeDeep);
     vec4 at = viewMatrix * vec4(vWorld, 1.0);
     vec3 normal = normalize(mat3(viewMatrix) * vOut);
     // Upright on the screen near the middle of the globe, leaning out with the curve towards its edge.
@@ -466,7 +543,7 @@ const treeVertex = `
 
 const treeFragment = `
   uniform sampler2D sheet;
-  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound;
+  varying vec2 vUv; varying vec3 vWorld; varying vec3 vOut; varying float vRise; varying float vShade; varying vec3 vRound; varying float vSnow;
   ${studio}
   void main() {
     vec4 picture = texture2D(sheet, vUv);
@@ -475,6 +552,9 @@ const treeFragment = `
     if (edge < 0.05) discard;
     // Darker down among the trunks, as it is inside a forest.
     vec3 albedo = picture.rgb / max(picture.a, 0.001) * vShade * mix(0.72, 1.05, smoothstep(0.05, 0.55, vRise));
+    // Snow sits on top of every bough, where the clay catches the light.
+    float bough = dot(albedo, vec3(0.3, 0.6, 0.1));
+    albedo = mix(albedo, vec3(0.76, 0.79, 0.84) * (0.72 + 0.28 * smoothstep(0.02, 0.2, bough)), vSnow * smoothstep(0.02, 0.13, bough) * smoothstep(0.12, 0.75, vRise) * 0.9);
     gl_FragColor = vec4(shine(albedo, normalize(vRound), 1.0), min(edge, 1.0));
     #include <colorspace_fragment>
   }`;
@@ -520,8 +600,8 @@ const TREE = 0.0135;
 
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
 export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, shared: Moving, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
-  const { shapeMap, key, pokes, pokeWide, pokeDeep, dance } = shared;
-  const moving = { shapeMap, key, pokes, pokeWide, pokeDeep, dance };
+  const { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance } = shared;
+  const moving = { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance };
   const group = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();

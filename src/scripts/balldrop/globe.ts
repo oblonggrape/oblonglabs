@@ -25,7 +25,7 @@ import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { friends as friendList, type Act } from '../../data/calm';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
-import { AFTER_GROUND, aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, type ClayProps, type ClayTiles } from './clay';
+import { AFTER_GROUND, aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, readSnow, SHORE, type ClayProps, type ClayTiles } from './clay';
 import { createSpace } from './space';
 
 const RAD = Math.PI / 180;
@@ -70,6 +70,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
   const sun = new THREE.Vector3(1, 0, 0);
   const uniforms = {
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
+    // See `snowy` in clay.ts.
+    snowfall: { value: new THREE.Texture() }, settled: { value: 0 },
     handMarks: { value: new THREE.Texture() }, sheet: smoothSheet,
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
@@ -441,17 +443,24 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
 
   async function load() {
     const tileNames = ['sea', 'land', 'dry', 'rock', 'snow', 'coast', 'slate', 'forest', 'sand', 'glacial'] as const;
-    const [[shape, laid, ...pictures], data, sheet, party, marks, smooth] = await Promise.all([
+    const [[shape, laid, ...pictures], data, sheet, party, marks, smooth, snowfall] = await Promise.all([
       Promise.all(['clay-shape.webp', 'clay-mix.webp', ...tileNames.map(name => `clay-${name}.jpg`)].map(name => loader.loadAsync(`${base}${name}`))),
       fetch(`${base}clay-props.json`).then(reply => { if (!reply.ok) throw new Error(`${reply.status}`); return reply.json() as Promise<ClayProps>; }),
       loader.loadAsync(`${base}clay-trees.webp`),
       loader.loadAsync(`${base}party.webp`),
       handmade ? loader.loadAsync(`${base}clay-hand-marks.webp`) : Promise.resolve(null),
       loader.loadAsync(`${base}clay-smooth.webp`),
+      // The world does without its snow if this is missing.
+      loader.loadAsync(`${base}clay-snowfall.webp`).catch(() => null),
     ]);
     smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
     smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
     smoothSheet.value = smooth;
+    if (snowfall) {
+      snowfall.wrapS = THREE.RepeatWrapping;
+      uniforms.snowfall.value = snowfall;
+      uniforms.settled.value = 1;
+    }
     smudges.value = pictures[tileNames.indexOf('land')]!;
     if (marks) {
       marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
@@ -484,7 +493,11 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     // The pins, pole and ball are rolled from the pale clay, tinted.
     for (const { material } of pins) material.map = tiles.snow;
     ballMaterial.map = tiles.snow;
-    feet = data.feet;
+    // Everything that stands on the ground stands on the snow there.
+    const snow = snowfall ? readSnow(snowfall.image as HTMLImageElement) : () => 0;
+    feet = Object.fromEntries(stops.flatMap((stop, index) => stop.id in data.feet ? [[stop.id, data.feet[stop.id]! + snow(ups[index]!)]] : []));
+    const { south, west, step, columns } = data.pasture;
+    data.pasture.heights = data.pasture.heights.map((high, i) => high < 1 + SHORE ? high : high + snow(onGlobe(south + Math.floor(i / columns) * step, west + i % columns * step)));
 
     // Phones get fewer corners.
     const geometry = window.matchMedia('(pointer: coarse)').matches ? groundMesh(280, 600) : groundMesh(450, 1000);
@@ -515,14 +528,14 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     thunder = createStorms(still);
     thunder.setStorms(storms);
     props.add(thunder.group);
-    friends = createFriends(friendList.flatMap(({ on }, index) => on ? [] : [index]), { place: onGlobe, height, blocks: [
+    friends = createFriends(friendList.flatMap(({ on }, index) => on ? [] : [index]), { place: onGlobe, height, snow, blocks: [
       ...data.trees.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.005 * size })), ...data.peaks.map(([lat, lon, , size]) => ({ up: onGlobe(lat, lon), wide: 0.02 * size })),
       ...bases.map(({ up }) => ({ up, wide: 0.0215 })), ...landmarks.casters.map(({ up }) => ({ up, wide: 0.014 })),
     ] }, still);
-    flock = createFlock(height, still);
+    flock = createFlock(up => height(up) + snow(up), still);
     eyelids = createEyelids(still);
     props.add(friends.group, flock.group);
-    cats = createCats(onGlobe, ground, [
+    cats = createCats(onGlobe, ground, snow, [
       ...bases.map(({ up, round }, index) => ({ up, round: () => round() * Math.max(0, risen[index]!) })),
       // They keep off whoever is hopping by, too.
       ...friendList.flatMap(({ on, lat, lon }, index) => on ? [] : [{ up: onGlobe(lat, lon), round: () => (acting?.index === index && acting.act.show ? 0.06 : 0.012) }]),

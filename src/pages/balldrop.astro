@@ -4,10 +4,12 @@ import Logo from '../components/Logo.astro';
 import GlobeSettings from '../components/GlobeSettings.astro';
 import Forecast from '../components/Forecast.astro';
 import { withBase } from '../data/site';
+import snowfall from '../data/snowfall.json';
 
 // The same globe also lives at /earth/, the everyday address: world times, weather and sleepy friends.
 // Countdowns and everything else about New Year's stay on this one.
 const { everyday = false } = Astro.props;
+const snowDay = new Date(`${snowfall.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const name = everyday ? 'Earth Mode' : 'Ball Drop';
 const title = `${name} — Oblong Grape`;
 const description = everyday ? 'A clay Earth to wander, with today’s real clouds, the weather anywhere and tiny friends who help you sleep.' : 'A year-round ball drop. Follow midnight around the globe.';
@@ -87,7 +89,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
           <button type="button" data-recenter hidden>Recenter</button>
         </div>
         {!everyday && <GlobeSettings />}
-        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a><span data-clouds hidden>. {everyday ? 'Clouds and lightning' : 'Clouds'}: <a href="https://nowcoast.noaa.gov/">NOAA</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
+        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a>. Snow and ice: <a href="https://usicecenter.gov/Products/ImsHome">U.S. National Ice Center</a>, {snowDay}<span data-clouds hidden>. {everyday ? 'Clouds and lightning' : 'Clouds'}: <a href="https://nowcoast.noaa.gov/">NOAA</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
       </section>
     </main>
     <script>import '../scripts/balldrop/app';</script>
