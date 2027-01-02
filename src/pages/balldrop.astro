@@ -89,7 +89,7 @@ const description = everyday ? 'A clay Earth to wander, with today’s real clou
           <button type="button" data-recenter hidden>Recenter</button>
         </div>
         {!everyday && <GlobeSettings />}
-        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a>. Snow and ice: <a href="https://usicecenter.gov/Products/ImsHome">U.S. National Ice Center</a>, {snowDay}<span data-clouds hidden>. {everyday ? 'Clouds and lightning' : 'Clouds'}: <a href="https://nowcoast.noaa.gov/">NOAA</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
+        <p class="credit">Land shapes: <a href="https://science.nasa.gov/earth/earth-observatory/">NASA Earth Observatory</a>. Snow and ice: <span data-ice><a href="https://usicecenter.gov/Products/ImsHome">U.S. National Ice Center</a>, {snowDay}</span><span data-flow hidden>. Rivers: <a href="https://waterdata.usgs.gov/">U.S. Geological Survey</a></span><span data-clouds hidden>. {everyday ? 'Clouds and lightning' : 'Clouds'}: <a href="https://nowcoast.noaa.gov/">NOAA</a>, <span data-cloud-time></span></span><span data-smoke hidden>. Volcanoes: <a href="https://eonet.gsfc.nasa.gov/">NASA</a></span>{everyday && <>. Weather: <a href="https://open-meteo.com/">Open-Meteo</a></>}</p>
       </section>
     </main>
     <script>import '../scripts/balldrop/app';</script>

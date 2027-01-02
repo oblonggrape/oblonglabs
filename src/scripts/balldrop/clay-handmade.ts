@@ -12,7 +12,8 @@ const detail = `
     float broad = clay(handMarks, p, px, py, dir, weight).r - 0.5;
     float fine = clay(handMarks, p * 2.6 + 0.31, px * 2.6, py * 2.6, dir, weight).g - 0.5;
     float sparse = smoothstep(0.56, 0.72, noise(dir * 27.0));
-    return broad * 0.0054 + fine * 0.00008 * sparse;
+    // Smaller marks are shallower ones, or up close they would be as rough as linen.
+    return broad * 0.0054 * exp2(-halvings(handMarks, px, py)) + fine * 0.00008 * sparse * exp2(-halvings(handMarks, px * 2.6, py * 2.6));
   }
   vec3 handNormal(vec3 world, vec3 normal, float height) {
     vec3 px = dFdx(world); vec3 py = dFdy(world);

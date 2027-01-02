@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { animals, friends, lasts, stepAt, techniques, worded } from '../../data/calm.ts';
 import { volcanoes } from '../../data/volcanoes.ts';
 import { readEruptions } from './eruptions.ts';
+import { gauges, readLevels, steady } from './rivers.ts';
+import { ICE, isOld, SNOW, snowMap, valueOf } from './snowcast.ts';
 import { ACROSS, readCover, stirring, towers, UP } from './weather.ts';
 
 /** A world of warm sea with a cold storm on it, frozen ground in the north, and nothing seen past 73 degrees. */
@@ -78,4 +80,32 @@ test('everybody counts the animals of where they live', () => {
 test('volcanoes are on the map, once each', () => {
   for (const { name, lat, lon, height } of volcanoes) assert.ok(Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && height > 0 && height < 7000, name);
   assert.equal(new Set(volcanoes.map(({ name }) => name)).size, volcanoes.length);
+});
+
+test('how high the rivers run', () => {
+  const now = Date.parse('2027-01-02T04:00:00Z');
+  const said = (id: string, value: string | null, time = '2027-01-02T03:15:00+00:00') => ({ properties: { monitoring_location_id: `USGS-${id}`, time, value } });
+  const usual = (id: string) => gauges.find(([other]) => other === id)![3];
+  const levels = readLevels({ features: [
+    said('01358000', String(usual('01358000') * 2)), said('07010000', String(usual('07010000') / 40)),
+    // Frozen in, silent since 2006, and not one of ours.
+    said('09180500', null), said('08330000', '760', '2006-10-01T06:45:00+00:00'), said('99999999', '5'),
+  ] }, now);
+  assert.deepEqual(levels.map(({ lat, level }) => [lat, level]), [[38.6, -1], [42.8, 0.5]]);
+  assert.ok(gauges.length + steady.length <= 24 && gauges.every(([, lat, lon, often]) => lat > 24 && lat < 50 && lon < -66 && often > 0));
+});
+
+test('NASA’s pictures stand in for an old snow map', () => {
+  assert.equal(isOld('2027-01-01', Date.parse('2027-01-04T00:00:00Z')), false);
+  assert.equal(isOld('2027-01-01', Date.parse('2027-01-07T00:00:00Z')), true);
+  const close = (got: number, want: number) => assert.ok(Math.abs(got - want) < 2, `${got}, not ${want}`);
+  // Straight from NASA's keys.
+  close(valueOf(SNOW, 171, 47, 175), 11.4); close(valueOf(SNOW, 0, 131, 255), 74.4); close(valueOf(SNOW, 195, 243, 0), 137.4);
+  close(valueOf(ICE, 135, 0, 135), 7.5); close(valueOf(ICE, 0, 90, 255), 34.5); close(valueOf(ICE, 255, 213, 213), 97.5);
+  // Eight rows of four: bare ground at 11 degrees north, and deep snow at 56, with sea beside it.
+  const [snow, ice] = [new Uint8ClampedArray(4 * 8 * 4), new Uint8ClampedArray(4 * 8 * 4)];
+  snow.set([82, 98, 106, 255], (3 * 4 + 1) * 4); snow.set([0, 231, 255, 255], (1 * 4 + 1) * 4); ice.set([255, 255, 255, 255], (1 * 4 + 2) * 4);
+  const map = snowMap(snow, ice, 4, 8);
+  assert.deepEqual([...map.slice((3 * 4 + 1) * 4, (3 * 4 + 1) * 4 + 4)], [0, 0, 0, 255]);
+  assert.equal(map[(1 * 4 + 1) * 4], 255); assert.ok(map[(1 * 4 + 1) * 4 + 2]! > 90); assert.equal(map[(1 * 4 + 2) * 4 + 1], 255);
 });

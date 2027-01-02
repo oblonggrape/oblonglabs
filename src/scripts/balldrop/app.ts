@@ -6,6 +6,7 @@ import { heavens } from './heavens';
 import { createEarth } from './earth';
 import { createSound } from './sound';
 import { createTalk, type Company } from './talk';
+import { watchRivers } from './rivers';
 import { watchStorms } from './storms';
 import { towers, watchWeather, type Hour } from './weather';
 import { stops, type Stop } from '../../data/balldrop';
@@ -175,7 +176,7 @@ const earth = everyday ? createEarth(page, clock, home, () => {
 const dropDay = page.querySelector<HTMLElement>('[data-drop-day]');
 
 try {
-  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onPick: choose, onDrag: () => { recenter.hidden = false; }, onVisit: () => { petting = false; recenter.hidden = false; earth?.close(); }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
+  globe = createGlobe({ canvas, base: page.dataset.base!, stops, onOldSnow: () => { find('ice').innerHTML = '<a href="https://worldview.earthdata.nasa.gov/">NASA</a>, this week'; }, onPick: choose, onDrag: () => { recenter.hidden = false; }, onVisit: () => { petting = false; recenter.hidden = false; earth?.close(); }, onFriend: index => { if (!partyStarted && !previewStarted) talk.open(index); }, onCat: () => {
     if (!page.classList.contains('exploring') || partyStarted || previewStarted || petting) return;
     if (talk.talking) talk.close();
     earth?.close();
@@ -200,7 +201,7 @@ function catchUp() {
   replay(home);
 }
 
-/** Real clouds, storms and volcanoes. Looked at again every hour. Only the clouds are made up if there is no word. */
+/** Real clouds, storms, volcanoes and rivers. Looked at again every hour. Only the clouds are made up if there is no word. */
 function lookOutside() {
   // Not over the countdowns.
   const storms = (hours: Hour[]) => everyday ? watchStorms(hours.length ? towers([hours[hours.length - 1]!.cover], 24).map(({ path }) => path[0]!) : [], async places => (await glance(places)).map(({ code }) => code))
@@ -215,9 +216,10 @@ function lookOutside() {
     cloudCredit.hidden = false;
   }).catch(() => { if (cloudCredit.hidden) globe?.setWeather(null); if (!latest) void storms([]); });
   const smoke = () => watchVolcanoes().then(list => { globe?.setEruptions(list); find('smoke').hidden = false; }, () => { /* They all sleep. */ });
-  void look();
-  void smoke();
-  setInterval(() => { if (!document.hidden) { void look(); void smoke(); } }, 3_600_000);
+  const flow = () => watchRivers().then(levels => { globe?.setRivers(levels); find('flow').hidden = !levels.length; }, () => { /* They keep to their usual banks. */ });
+  const all = () => { void look(); void smoke(); void flow(); };
+  all();
+  setInterval(() => { if (!document.hidden) all(); }, 3_600_000);
 }
 
 /** Brings the globe in, and has another go if the connection drops on the way. The canvas stays hidden until it is all there. */

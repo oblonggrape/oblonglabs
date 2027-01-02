@@ -26,7 +26,7 @@ export interface ClayProps {
   pasture: { south: number; west: number; step: number; columns: number; heights: number[] };
 }
 
-type Moving = Record<'shapeMap' | 'snowfall' | 'settled' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
+type Moving = Record<'shapeMap' | 'gauges' | 'snowfall' | 'settled' | 'key' | 'pokes' | 'pokeWide' | 'pokeDeep' | 'dance', THREE.IUniform>;
 
 // LOW and SPAN are the numbers the heights are packed with in scripts/balldrop-clay.mjs.
 export const common = `
@@ -64,8 +64,8 @@ export function readSnow(map: CanvasImageSource) {
   context.drawImage(map, 0, 0, W, H);
   const { data } = context.getImageData(0, 0, W, H);
   const thick = Float32Array.from({ length: W * H }, (_, i) => {
-    const over = Math.min(1, Math.max(0, (data[i * 4]! / 255 - 0.48) / 0.36));
-    return Math.sqrt(over * (2 - over)) * (SLAB.thin + (SLAB.thick - SLAB.thin) * data[i * 4 + 2]! / 255);
+    const over = Math.min(1, Math.max(0, (data[i * 4]! / 255 - 0.36) / 0.46));
+    return (over * over * (3 - 2 * over)) ** 0.75 * (SLAB.thin + (SLAB.thick - SLAB.thin) * data[i * 4 + 2]! / 255);
   });
   return (up: THREE.Vector3) => {
     const x = (Math.atan2(-up.z, up.x) / (Math.PI * 2) + 0.5) * W - 0.5, y = (0.5 - Math.asin(THREE.MathUtils.clamp(up.y, -1, 1)) / Math.PI) * H - 0.5;
@@ -90,12 +90,35 @@ export const snowy = `
                mix(textureLod(map, vec2(to.x, from.y), lod), textureLod(map, from, lod), low.x), low.y);
   }
   float snowOn(vec3 dir) { return settled * smoothstep(0.35, 0.65, textureLod(snowfall, uvOf(dir), 1.0).r); }
-  // It is a slab laid on top: as round at its rim as a cloud, and thicker where the snow is deeper.
-  float rim(float amount) { float in_ = clamp((amount - 0.48) / 0.36, 0.0, 1.0); return sqrt(in_ * (2.0 - in_)); }
+  // It is a slab laid on top: as round at its rim as a cloud, and thicker where the snow is deeper. Any steeper and the
+  // corners of the ground's mesh would show along its edge, like fur.
+  float rim(float amount) { return pow(smoothstep(0.36, 0.82, amount), 0.75); }
   float slab(vec3 lies, float land) { return settled * mix(${SLAB.ice} * rim(lies.g), mix(${SLAB.thin}, ${SLAB.thick}, lies.b) * rim(lies.r), land); }
   // One look is enough to tell that there is none for miles, as in most of the world.
   bool bare(vec2 uv, float lod) { vec2 any = textureLod(snowfall, uv, lod + 1.0).rg; return settled == 0.0 || any.x + any.y < 0.02; }
   float snowTop(vec3 dir, float land) { vec2 uv = uvOf(dir); return bare(uv, 0.0) ? 0.0 : slab(curved(snowfall, uv, 0.0).rgb, land); }`;
+
+/** How many gauges the clay can follow at once. */
+export const GAUGES = 24;
+// The map says how near a river is, with its usual edge at 0.5 (see scripts/balldrop-clay.mjs). Where it runs high the
+// edge lies further out, and where it runs low further in. Gauges speak for the water near them, and none for far away.
+const flowing = `
+  uniform vec4 gauges[${GAUGES}];
+  float running(vec3 dir) {
+    float sum = 0.0, all = 300.0;
+    for (int i = 0; i < ${GAUGES}; i++) {
+      vec3 off = dir - gauges[i].xyz;
+      float near = dot(off, off);
+      near = 1.0 / (near * near + 1e-7);
+      sum += near * gauges[i].w; all += near;
+    }
+    return sum / all;
+  }
+  // A river is a rolled strand laid along its bed, and fatter the more it carries.
+  float strand(float near, float bank, float high) {
+    return (0.0021 + 0.0008 * high) * pow(smoothstep(bank - 0.09, bank + 0.16, near), 0.75);
+  }
+  float bankAt(float high) { return 0.5 - high * (high > 0.0 ? 0.42 : 0.18); }`;
 
 // The real clouds overhead, as `weather.ts` reads them: two hours and how far it is from one to the other. They part
 // where they would come between you and the place you are looking at, and `gathered` runs from 0 to 1 as they first form.
@@ -148,6 +171,7 @@ export const clayVertex = `
   ${common}
   ${poking}
   ${snowy}
+  ${flowing}
   // The height, blended with its surroundings in a circle. Read straight from the map, slanting cliffs come out in steps.
   float smoothed(vec3 dir) {
     vec2 uv = uvOf(dir);
@@ -168,7 +192,13 @@ export const clayVertex = `
     // A river keeps itself a way open through the snow.
     float dry = smoothstep(0.002, 0.0095, height);
     float snow = snowTop(dir, dry);
-    if (snow > 0.0) height += snow * (1.0 - dry * smoothstep(0.06, 0.4, curved(shapeMap, uvOf(dir), 1.0).b));
+    float near = dry > 0.0 ? curved(shapeMap, uvOf(dir), 1.0).b : 0.0;
+    if (near > 0.01) {
+      float high = running(dir), bank = bankAt(high);
+      snow *= 1.0 - dry * smoothstep(bank - 0.46, bank - 0.05, near);
+      height += dry * strand(near, bank, high);
+    }
+    height += snow;
     vWorld = (modelMatrix * vec4(dir * (1.0 + height - poked(dir) * pokeDeep), 1.0)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
@@ -214,15 +244,33 @@ export function aimGround(facing: THREE.Matrix3, reach: { value: number }, eye: 
 }
 
 // A repeating picture of clay, pressed on from three sides so it never pinches at the poles. Each side is
-// turned the right way up, so the shading painted into the clay keeps coming from the top left.
+// turned the right way up, so the shading painted into the clay keeps coming from the top left. Up close it is pressed on
+// again, smaller, rather than stretched: one turns into the next, so it is as sharp as the picture at any distance.
 export const pressed = `
-  vec3 clay(sampler2D tile, vec3 p, vec3 px, vec3 py, vec3 dir, vec3 weight) {
+  vec3 pressedOn(sampler2D tile, vec3 p, vec3 px, vec3 py, vec3 dir, vec3 weight) {
     vec3 side = sign(dir) + vec3(equal(dir, vec3(0.0)));
     vec3 sum = vec3(0.0); float used = 0.0;
     if (weight.x > 0.02) { sum += textureGrad(tile, vec2(-p.z * side.x, p.y), vec2(-px.z * side.x, px.y), vec2(-py.z * side.x, py.y)).rgb * weight.x; used += weight.x; }
     if (weight.y > 0.02) { sum += textureGrad(tile, vec2(p.x, -p.z * side.y), vec2(px.x, -px.z * side.y), vec2(py.x, -py.z * side.y)).rgb * weight.y; used += weight.y; }
     if (weight.z > 0.02) { sum += textureGrad(tile, vec2(p.x * side.z, p.y), vec2(px.x * side.z, px.y), vec2(py.x * side.z, py.y)).rgb * weight.z; used += weight.z; }
     return sum / used;
+  }
+  // How many times over it has to be halved for its dots to be no bigger than the screen's.
+  float halvings(sampler2D tile, vec3 px, vec3 py) {
+    float across = float(textureSize(tile, 0).x);
+    return clamp(-0.5 * log2(max(max(dot(px, px), dot(py, py)) * across * across, 1e-9)) - 0.2, 0.0, 6.0);
+  }
+  vec3 clay(sampler2D tile, vec3 p, vec3 px, vec3 py, vec3 dir, vec3 weight) {
+    float nearer = halvings(tile, px, py);
+    float size = floor(nearer), on = smoothstep(0.15, 0.85, nearer - size);
+    vec3 sum = vec3(0.0);
+    for (float n = 0.0; n < 2.0; n++) {
+      float share = n > 0.5 ? on : 1.0 - on;
+      if (share < 0.01) continue;
+      float times = exp2(size + n);
+      sum += share * pressedOn(tile, p * times + (size + n) * vec3(0.37, 0.21, 0.53), px * times, py * times, dir, weight);
+    }
+    return sum / (on < 0.01 ? 1.0 - on : on > 0.99 ? on : 1.0);
   }`;
 
 export const clayFragment = `
@@ -245,9 +293,15 @@ export const clayFragment = `
   ${poking}
   ${overhead}
   ${snowy}
-  // Where one clay meets another, a thumb has dragged the one over the other: the edge follows the strokes.
-  float thumbed(float amount, float strokes) {
-    return mix(amount, smoothstep(0.24, 0.76, amount + strokes * 1.5 * amount * (1.0 - amount)), 0.75);
+  ${flowing}
+  // Where one clay lies on another the edge is clean, however near you come. The second number is how much of it one dot covers.
+  vec4 cut(vec4 amount, vec4 soft) { return smoothstep(0.5 - soft, 0.5 + soft, amount); }
+  // The thin dark line where the edge of a piece meets the one below, in squares of the map, and the faint shade around it.
+  vec4 pinched(vec4 amount) { vec4 off = max(0.5 - amount, 0.0) * 5.5; return (0.62 * exp(-off * off * 9.0) + 0.16 * exp(-off * 1.1)) * smoothstep(0.02, 0.1, amount); }
+  // How its edge is rolled over: round, and soon flat on top.
+  float lips(vec4 laid) {
+    vec4 in_ = clamp((vec4(laid.r * 2.0 - 1.0, laid.g, laid.b, 1.0 - laid.r * 2.0) - 0.48) / 0.3, 0.0, 1.0);
+    return dot(sqrt(in_ * (2.0 - in_)), vec4(0.0013, 0.0013, 0.0011, 0.0009));
   }
 
   void main() {
@@ -306,13 +360,13 @@ export const clayFragment = `
     if (!bare(uv, soften)) {
       vec3 lies = curved(snowfall, uv, soften).rgb;
       if (lies.r + lies.g > 0.02) {
-        float crisp = mix(0.03, 0.2, smoothstep(0.0, 2.6, lod));
-        vec2 on = smoothstep(vec2(0.5 - crisp), vec2(0.5 + crisp), lies.rg) * settled;
+        float crisp = clamp(0.06 * exp2(magnified), 0.006, 0.2);
+        vec2 on = smoothstep(vec2(0.42 - crisp), vec2(0.42 + crisp), lies.rg) * settled;
         lying = on.x; floe = on.y; deep = lies.b;
         float some = mix(lies.g, lies.r, land);
         // The dark line where it meets the ground.
-        skirt = smoothstep(0.26, 0.5, some) * settled;
-        if (some > 0.3 && some < 0.97) {
+        skirt = mix(smoothstep(0.2, 0.42, some), 0.8 * smoothstep(0.375, 0.415, some) + 0.5 * smoothstep(0.26, 0.42, some), close) * settled;
+        if (some > 0.2 && some < 0.97) {
           vec2 su = du * 0.75, sv = dv * 0.75;
           slope = slope * (1.0 - 0.5 * on.x * land) + (east * (slab(curved(snowfall, uv + su, soften).rgb, land) - slab(curved(snowfall, uv - su, soften).rgb, land))
             + north * (slab(curved(snowfall, uv + sv, soften).rgb, land) - slab(curved(snowfall, uv - sv, soften).rgb, land))) / (1.5 * e);
@@ -320,6 +374,32 @@ export const clayFragment = `
         // Deep snow fills in the lie of the land.
         slope *= 1.0 - 0.35 * lying * land * deep;
       }
+    }
+
+    // Where a river's edge is today. Close to it is crisp, and a full river bulges.
+    float high = 0.0, river = 0.0, bed = 0.0, seam = 0.0;
+    if (shape.b > 0.01 && land > 0.0) {
+      high = running(dir);
+      float bank = bankAt(high) * mix(1.0, 0.72, smoothstep(0.8, 2.6, lod));
+      float crisp = clamp(0.09 * exp2(magnified), 0.008, 0.14);
+      bank = max(bank, crisp + 0.02);
+      river = smoothstep(bank - crisp, bank + crisp, shape.b);
+      bed = smoothstep(0.45, 0.55, shape.b) * smoothstep(0.1, 0.4, -high);
+      float off = max(bank - shape.b, 0.0) * 5.5;
+      seam = close * (1.2 * exp(-off * off * 9.0) + 0.3 * exp(-off * 1.1)) * smoothstep(0.02, 0.1, shape.b);
+      if (close > 0.0 && shape.b > bank - 0.1) {
+        vec4 by = vec4(curved(shapeMap, uv + du, lod).b, curved(shapeMap, uv - du, lod).b, curved(shapeMap, uv + dv, lod).b, curved(shapeMap, uv - dv, lod).b);
+        slope += close * land * (east * (strand(by.x, bank, high) - strand(by.y, bank, high)) + north * (strand(by.z, bank, high) - strand(by.w, bank, high))) / (2.0 * e);
+      }
+    }
+
+    // The gold, the rock, the sand and the forest: how near the edge of each this is, and which of them it is under.
+    vec4 pieces = vec4(max(laid.r * 2.0 - 1.0, 0.0), laid.g, laid.b, max(1.0 - laid.r * 2.0, 0.0));
+    vec4 covers = cut(pieces, clamp(fwidth(pieces) * 0.8, 0.006, 0.45));
+    if (close > 0.0 && land > 0.0 && any(greaterThan(pieces * (1.0 - pieces), vec4(0.02)))) {
+      vec2 lu = du * 0.45, lv = dv * 0.45;
+      slope += close * land * (1.0 - lying) * (east * (lips(curved(mixMap, uv + lu, lod)) - lips(curved(mixMap, uv - lu, lod)))
+        + north * (lips(curved(mixMap, uv + lv, lod)) - lips(curved(mixMap, uv - lv, lod)))) / (0.9 * e);
     }
 
     // The sides of a thumbprint.
@@ -358,9 +438,7 @@ export const clayFragment = `
     // Your green clay again, closer to: its strokes lighten and darken the land up close, and even out from afar.
     float strokes = dot(clay(landClay, p * 3.3 + 0.19, px * 3.3, py * 3.3, dir, weight), vec3(0.3, 0.6, 0.1)) / 0.341 - 1.0;
     strokes *= 1.0 - 0.6 * smoothstep(0.6, 2.4, lod);
-    float yellow = thumbed(max(laid.r * 2.0 - 1.0, 0.0), strokes);
-    float woods = mix(max(1.0 - laid.r * 2.0, 0.0), thumbed(max(1.0 - laid.r * 2.0, 0.0), strokes), 0.5) * (1.0 - ice);
-    float stony = thumbed(laid.g, strokes);
+    float yellow = covers.x, stony = covers.y, woods = 0.9 * covers.w * (1.0 - ice);
     // The sea is one broad sheet: bigger strokes than on land, and calmer.
     // Its finest lines are rubbed out, up close too, for a clean surface between the creases.
     vec3 rubbed = vec3(0.0035);
@@ -371,16 +449,20 @@ export const clayFragment = `
     if (woods > 0.004) ground = mix(ground, clay(forestClay, p * 1.8, px * 1.8, py * 1.8, dir, weight) * vec3(5.0, 3.5, 2.0), woods * 0.85);
     if (yellow > 0.004) {
       vec3 dry = clay(dryClay, p, px, py, dir, weight) * vec3(1.1, 1.3, 2.2);
-      if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.85 * thumbed(laid.b, strokes));
+      if (laid.b > 0.004) dry = mix(dry, clay(sandClay, p, px, py, dir, weight), 0.9 * covers.z);
       ground = mix(ground, dry, yellow);
     }
     if (stony > 0.004) ground = mix(ground, clay(rockClay, p, px, py, dir, weight), stony);
+    vec4 creases = pinched(pieces) * (1.0 - covers) * vec4(1.0, 1.0, 1.0, 0.7);
+    float crease = max(max(creases.x, creases.y), max(creases.z, creases.w)) * (1.0 - smoothstep(1.2, 3.0, lod)) * (1.0 - ice);
+    ground = pow(ground, vec3(1.0 + 0.5 * crease)) * (1.0 - 0.8 * crease);
+    // What a low river leaves bare.
+    if (bed > 0.004) ground = mix(ground, clay(dryClay, p, px, py, dir, weight) * vec3(0.62, 0.66, 1.25), 0.7 * bed);
     // The ground shows through a dusting, and the darkness of the trees through all but the deepest snow.
     ground *= 1.0 - 0.4 * skirt * (1.0 - lying);
     if (lying > 0.004) ground = mix(ground, white(clay(snowClay, p, px, py, dir, weight)), lying * mix(0.93, 1.0, smoothstep(0.1, 0.32, deep)) * (1.0 - 0.25 * woods * (1.0 - deep)));
     // A river is a length of blue pressed in: a clean edge close to, with a seam along it.
-    float river = mix(shape.b, smoothstep(0.34, 0.62, shape.b), close);
-    ground = mix(ground * (1.0 - 0.4 * close * smoothstep(0.02, 0.34, shape.b)), blue * 0.96, river);
+    ground = mix(ground * (1.0 - 0.45 * seam), blue * 0.96, river);
     if (ice > 0.004) {
       vec3 frost = white(clay(snowClay, p, px, py, dir, weight));
       // Blue where the ice meets the water.
@@ -396,16 +478,17 @@ export const clayFragment = `
     // Ice on the water keeps some blue in it, so the land still shows.
     if (floe > 0.004) sea = mix(sea, mix(clay(glacialClay, p, px, py, dir, weight), white(clay(snowClay, p, px, py, dir, weight)), 0.4) * vec3(0.78, 0.9, 1.0), floe);
     // The slab presses a crease into the sea where they meet: deep blue, as the clay in it is still blue.
-    sea *= mix(vec3(0.34, 0.4, 0.56), vec3(1.0), smoothstep(0.0, 5.5, -inland));
+    sea *= mix(vec3(0.34, 0.4, 0.56), vec3(1.0), mix(smoothstep(0.0, 5.5, -inland), 1.0 - 0.75 * exp(inland * 1.1) - 0.25 * exp(inland * 0.3), close));
     vec3 color = mix(sea, ground, land);
     // Shade collects in the creases, where the clay is lower than what surrounds it.
     float low = textureLod(shapeMap, uv, lod).r;
     float hollow = clamp((textureLod(shapeMap, uv, lod + 3.0).r - low) * SPAN / 0.004, 0.0, 1.0);
     float valley = clamp((textureLod(shapeMap, uv, max(lod, 1.0) + 4.6).r - low) * SPAN / 0.007, 0.0, 1.0);
     float shut = (0.55 * hollow + 0.45 * valley) * land;
+    shut *= mix(1.0, 0.55, close);
     color = pow(color, vec3(1.0 + 0.22 * shut)) * (1.0 - 0.24 * shut);
     color *= 1.0 - 0.22 * clamp(dent, 0.0, 1.0);
-    color *= 1.0 + strokes * mix(0.15, 0.4, land) * (1.0 - max(0.6 * ice, 0.8 * mix(floe, lying, land)));
+    color *= 1.0 + strokes * mix(0.15, mix(0.4, 0.2, close), land) * (1.0 - max(0.6 * ice, 0.8 * mix(floe, lying, land)));
     // The shadow of the clouds, thrown away from the light.
     if (gathered > 0.0) color *= mix(vec3(1.0), vec3(0.55, 0.57, 0.67), smoothstep(-0.24, 0.2, cloudAt(normalize(dir + across * 0.03), 1.5).x));
     float grain = (noise(dir * 650.0 + boil) - 0.5) * (1.0 - smoothstep(0.4, 1.4, length(fwidth(dir)) * 650.0));
@@ -600,8 +683,8 @@ const TREE = 0.0135;
 
 /** The mountains and trees pressed onto the globe. `place` turns a latitude and longitude into a point. */
 export function createProps(data: ClayProps, tiles: ClayTiles, sheet: THREE.Texture, shared: Moving, place: (lat: number, lon: number, radius: number) => THREE.Vector3) {
-  const { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance } = shared;
-  const moving = { shapeMap, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance };
+  const { shapeMap, gauges, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance } = shared;
+  const moving = { shapeMap, gauges, snowfall, settled, key, pokes, pokeWide, pokeDeep, dance };
   const group = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
   const matrix = new THREE.Matrix4();

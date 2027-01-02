@@ -8,6 +8,9 @@ import { createSea } from './sea';
 import type { Heavens } from './heavens';
 import type { Hour } from './weather';
 import type { Eruption } from './eruptions';
+import type { Level } from './rivers';
+import snowDay from '../../data/snowfall.json';
+import { isOld, readSnowfall } from './snowcast';
 import { createCats } from './cats';
 import { createEyelids } from './eyelids';
 import { createFlock } from './flock';
@@ -25,7 +28,7 @@ import { createShadows, type Caster } from './shadows';
 import type { Stop } from '../../data/balldrop';
 import { friends as friendList, type Act } from '../../data/calm';
 import { ballOf, CONFETTI, cutter, FIREWORKS, mast, POLE, SIGN } from './party';
-import { AFTER_GROUND, aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, groundMesh, lumpy, readSnow, SHORE, type ClayProps, type ClayTiles } from './clay';
+import { AFTER_GROUND, aimGround, CLAY_GROUND, clayFragment, clayVertex, createProps, GAUGES, groundMesh, lumpy, readSnow, SHORE, type ClayProps, type ClayTiles } from './clay';
 import { createSpace } from './space';
 
 const RAD = Math.PI / 180;
@@ -45,6 +48,8 @@ export interface GlobeOptions {
   canvas: HTMLCanvasElement;
   base: string;
   stops: Stop[];
+  /** The day's snow map has gone old, so this is NASA's. */
+  onOldSnow: () => void;
   onPick: (stop: Stop) => void;
   onDrag: () => void;
   /** They are off to a planet or a galaxy. */
@@ -58,9 +63,11 @@ export interface GlobeOptions {
 /** How one stop's drop stands: how far down its ball is, from 0 to 1, whether it is already 2027 there, and whether it is out at all. */
 export interface DropState { progress: number; arrived: boolean; out: boolean }
 
-export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFriend, onCat }: GlobeOptions) {
+export function createGlobe({ canvas, base, stops, onOldSnow, onPick, onDrag, onVisit, onFriend, onCat }: GlobeOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Drawn finer than the screen shows, as clay is never made of dots. `slower` eases off where that is too much to ask.
+  let fine = Math.min(3, Math.max(2, window.devicePixelRatio));
+  const MOST = 9e6;
   renderer.setClearColor(0x02040a);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
@@ -72,6 +79,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     shapeMap: { value: new THREE.Texture() }, mixMap: { value: new THREE.Texture() },
     // See `snowy` in clay.ts.
     snowfall: { value: new THREE.Texture() }, settled: { value: 0 },
+    // See `flowing` in clay.ts. One that says nothing stays at the middle of the Earth, out of the way.
+    gauges: { value: Array.from({ length: GAUGES }, () => new THREE.Vector4()) },
     handMarks: { value: new THREE.Texture() }, sheet: smoothSheet,
     seaClay: { value: new THREE.Texture() }, landClay: { value: new THREE.Texture() }, dryClay: { value: new THREE.Texture() },
     rockClay: { value: new THREE.Texture() }, snowClay: { value: new THREE.Texture() },
@@ -359,10 +368,23 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
 
   let width = 0;
   let height = 0;
+  let drawnAs = 0;
+  // How many of the last frames kept the next one waiting, by the clock on the wall.
+  let [waited, drewAt] = [0, 0];
+  function slower() {
+    const gap = Date.now() - drewAt;
+    if (!drewAt || gap > 500) return;
+    waited = Math.max(0, waited + (gap > 40 ? 1 : -1));
+    if (waited < 12 || fine <= 1) return;
+    fine = Math.max(1, fine * 0.75);
+    waited = 0;
+  }
   function resize(covered: number) {
-    if (canvas.clientWidth !== width || canvas.clientHeight !== height) {
+    if (canvas.clientWidth !== width || canvas.clientHeight !== height || fine !== drawnAs) {
       width = canvas.clientWidth;
       height = canvas.clientHeight;
+      drawnAs = fine;
+      renderer.setPixelRatio(Math.min(fine, Math.max(1, Math.sqrt(MOST / Math.max(1, width * height)))));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       const half = Math.min(20 * RAD, Math.atan(Math.tan(20 * RAD) * camera.aspect));
@@ -450,8 +472,9 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
       loader.loadAsync(`${base}party.webp`),
       handmade ? loader.loadAsync(`${base}clay-hand-marks.webp`) : Promise.resolve(null),
       loader.loadAsync(`${base}clay-smooth.webp`),
-      // The world does without its snow if this is missing.
-      loader.loadAsync(`${base}clay-snowfall.webp`).catch(() => null),
+      // The day's map, or NASA's pictures if that has gone old. The world does without its snow if both are missing.
+      (isOld(snowDay.date) ? readSnowfall().then(canvas => { onOldSnow(); return new THREE.CanvasTexture(canvas); }) : Promise.reject())
+        .catch(() => loader.loadAsync(`${base}clay-snowfall.webp`)).catch(() => null),
     ]);
     smooth.wrapS = smooth.wrapT = THREE.RepeatWrapping;
     smooth.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -494,7 +517,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     for (const { material } of pins) material.map = tiles.snow;
     ballMaterial.map = tiles.snow;
     // Everything that stands on the ground stands on the snow there.
-    const snow = snowfall ? readSnow(snowfall.image as HTMLImageElement) : () => 0;
+    const snow = snowfall ? readSnow(snowfall.image as CanvasImageSource) : () => 0;
     feet = Object.fromEntries(stops.flatMap((stop, index) => stop.id in data.feet ? [[stop.id, data.feet[stop.id]! + snow(ups[index]!)]] : []));
     const { south, west, step, columns } = data.pasture;
     data.pasture.heights = data.pasture.heights.map((high, i) => high < 1 + SHORE ? high : high + snow(onGlobe(south + Math.floor(i / columns) * step, west + i % columns * step)));
@@ -746,6 +769,12 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     get at() { return trip.to; },
     get arrived() { return Boolean(trip.to) && trip.done === 1; },
     /** Volcanoes that are active today. */
+    setRivers(levels: Level[]) {
+      uniforms.gauges.value.forEach((gauge, i) => {
+        const at = levels[i];
+        if (at) { const { x, y, z } = onGlobe(at.lat, at.lon); gauge.set(x, y, z, at.level); } else gauge.set(0, 0, 0, 0);
+      });
+    },
     setEruptions(next: Eruption[]) { eruptions = next; volcanoes?.setEruptions(next); },
     /** Storms that are raging right now. */
     setStorms(next: Storm[]) { storms = next; thunder?.setStorms(next); },
@@ -815,6 +844,8 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
     },
     render(covered: number) {
       const now = performance.now();
+      slower();
+      drewAt = 0;
       // Stop-motion: the world moves twelve times a second, except while being handled.
       if (!still && !pointers.size && now - clock < 1000 / 12) return;
       if (!still) uniforms.boil.value.setScalar((Math.floor(now / 250) % 3) * 0.035);
@@ -925,6 +956,7 @@ export function createGlobe({ canvas, base, stops, onPick, onDrag, onVisit, onFr
         renderer.render(blink.scene, blink.camera);
         renderer.autoClear = true;
       }
+      drewAt = Date.now();
     },
   };
 }

@@ -333,26 +333,92 @@ const rivers = [
   [[52, 85], [57, 83], [61, 72], [66.5, 67]], [[54, 108], [60, 116], [62, 129], [72, 127]],
   [[-21, -51], [-25.5, -54.5], [-31, -60.5], [-34.5, -58.5]], [[-36.5, 148], [-34.2, 142], [-35.5, 139]],
 ];
+// The big ones of the United States, which rise and fall with their gauges (src/scripts/balldrop/rivers.ts). They are
+// slimmer, and bend through these places without a corner.
+const gauged = [
+  [[46, -111.5], [47.8, -110.5], [47.9, -106], [48, -103.6], [46.8, -100.8], [44.4, -100.4], [42.8, -97.8], [41.2, -95.9], [39.1, -94.6], [38.7, -91.4], [38.8, -90.3]],
+  [[40.5, -80.1], [39.3, -81.5], [38.5, -82.6], [39.1, -84.5], [38.3, -85.8], [37.9, -87.5], [37.1, -89.1]],
+  [[40, -106], [39.1, -108.6], [38.2, -109.9], [36.9, -111.5], [36.1, -112.2], [36.1, -114.6], [34.5, -114.4], [32.7, -114.7], [31.7, -114.8], [30.6, -114.2]],
+  [[51, -117.6], [49, -117.7], [47.9, -118.8], [46.6, -119.6], [45.8, -119.5], [45.6, -121.2], [45.7, -122.7], [46.2, -124.1], [46.2, -125.4]],
+  [[37.6, -106.6], [35.1, -106.7], [31.8, -106.5], [29.5, -104.3], [29.3, -102.9], [29.6, -101.3], [27.5, -99.5], [25.9, -97.1], [25.7, -96]],
+  [[44, -74], [43.2, -73.7], [42.7, -73.7], [41.6, -73.95], [40.6, -73.9], [39.8, -73.4], [39, -72.8]],
+];
 // The short ones from lake to lake, and the St. Lawrence down to the sea. These keep to their line, or they would miss.
 const straits = [
   [[46.6, -84.8], [46.45, -84.3], [46.05, -83.9]], [[43.1, -82.4], [42.5, -82.6], [41.95, -83.15]], [[42.8, -79], [43.35, -79.1]],
   [[44.1, -76.5], [44.9, -75.1], [45.5, -73.6], [46.4, -72.3], [47, -70.8], [48.2, -69.3]],
 ];
+/** The same line, rolled into one long bend. */
+const bent = corners => corners.flatMap((b, n) => {
+  const [a, c, d] = [corners[n - 1] ?? b, corners[n + 1], corners[n + 2] ?? corners[n + 1]];
+  if (!c) return [b];
+  return [0, 1, 2, 3, 4, 5, 6, 7].map(k => {
+    const t = k / 8;
+    return [0, 1].map(i => (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 3) / 2);
+  });
+});
 const water = new Float32Array(W * H);
-for (const [corners, wander, half] of [...rivers.map(line => [line, 1.1, 0.26]), ...straits.map(line => [line, 0, 0.19])]) {
-  for (const point of walk(corners, 0.08)) {
+// How near the water is, sloping off well past the banks. The page picks where on that slope the edge lies, so that a
+// river can swell and shrink. BANK there is the same number (src/scripts/balldrop/clay.ts).
+const BANK = 0.5;
+const bank = new Float32Array(W * H);
+for (const [corners, wander, wide, spring] of [...rivers.map(line => [line, 1.1, 0.26, 0]), ...gauged.map(line => [bent(line), 1.1, 0.2, 40]), ...straits.map(line => [line, 0, 0.19, 0])]) {
+  for (const [n, point] of walk(corners, 0.08).entries()) {
+    // It starts as a trickle.
+    const half = wide * (spring ? 0.42 + 0.58 * smooth(0, spring, n) : 1);
     // Each river wanders as it goes.
     const lat = point.lat + noise(point.lat * 0.6, point.lon * 0.6, 1) * wander;
     const lng = point.lon + noise(point.lat * 0.6, point.lon * 0.6, 7) * wander;
-    around(lat, lng, half, (i, east, north) => {
-      const value = clamp((half - Math.hypot(east, north)) / 0.12);
+    around(lat, lng, half + 0.2, (i, east, north) => {
+      const off = Math.hypot(east, north);
+      const value = clamp((half - off) / 0.12);
       if (value > water[i]) water[i] = value;
+      const near = clamp(BANK + (half - 0.06 - off) / 0.5);
+      if (near > bank[i]) bank[i] = near;
     });
   }
 }
 console.log('Marked deserts, forests, mountains and rivers');
 
 // ---- Thickness -------------------------------------------------------------------------------------
+
+/**
+ * A piece of clay rolled flat and laid on top: 1 inside its edge and 0 outside, sloping off over the same few spots all
+ * the way round. `amount` runs over 0 where the piece lies.
+ */
+async function piece(amount, soft) {
+  const cut = Buffer.alloc(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    // Its edge wanders in lobes about as wide as a thumb.
+    cut[i] = amount(i) + bumps(x, y, 46, 21) * 0.07 + bumps(x, y, 110, 23) * 0.03 > 0 ? 255 : 0;
+  }
+  // No crumbs, and no pinholes.
+  const seen = new Uint8Array(W * H);
+  for (let start = 0; start < W * H; start++) {
+    if (seen[start]) continue;
+    const spots = [start];
+    seen[start] = 1;
+    for (let n = 0; n < spots.length; n++) {
+      const [x, y] = [spots[n] % W, Math.floor(spots[n] / W)];
+      for (const next of [y * W + (x + 1) % W, y * W + (x + W - 1) % W, y ? spots[n] - W : -1, y < H - 1 ? spots[n] + W : -1]) {
+        if (next < 0 || seen[next] || cut[next] !== cut[start]) continue;
+        seen[next] = 1;
+        spots.push(next);
+      }
+    }
+    if (spots.length < 260) for (const spot of spots) cut[spot] = 255 - cut[spot];
+  }
+  const out = await sharp(cut, { raw: { width: W, height: H, channels: 1 } }).blur(soft).toColourspace('b-w').raw().toBuffer();
+  return Float32Array.from(out, value => value / 255);
+}
+const SOFT = 2.2;
+const [gold, sandy, stone, wood] = await Promise.all([
+  piece(i => Math.max(desert[i] - 0.24, hills[i] - 0.18), SOFT), piece(i => desert[i] - 0.72, SOFT),
+  piece(i => hills[i] - 0.48, SOFT), piece(i => forest[i] - 0.5, SOFT),
+]);
+/** As round at the rim as a rolled edge. */
+const rolled = value => { const t = clamp((value - 0.3) / 0.65); return Math.sqrt(t * (2 - t)); };
 
 const height = new Float32Array(W * H);
 const patch = new Float32Array(W * H);
@@ -371,9 +437,9 @@ for (let y = 0; y < H; y++) {
       const edge = clamp(coast[i] / 9);
       const slab = Math.sqrt(1 - (1 - edge) ** 2);
       h += 0.0118 * slab;
-      h += slab * (0.0022 * smooth(0.3, 0.42, desert[i]) + 0.002 * smooth(0.7, 0.82, desert[i]) + 0.0013 * smooth(0.4, 0.55, forest[i]));
-      h += slab * (0.0026 * smooth(0.12, 0.3, hills[i]) + 0.0034 * smooth(0.45, 0.7, hills[i]) + 0.0045 * ice[i]);
-      h += 0.0012 * water[i];
+      // Each colour is a piece of its own, one on top of the other.
+      h += slab * (0.0034 * rolled(gold[i]) + 0.003 * rolled(sandy[i]) + 0.0024 * rolled(wood[i]) * (1 - gold[i]));
+      h += slab * (0.0034 * rolled(stone[i]) + 0.0014 * smooth(0.55, 0.9, hills[i]) + 0.0045 * ice[i]);
     } else if (wet[i]) {
       // A lake is its own soft lump of blue, pressed into the hollow: fat in the middle, and lighter than the deep sea.
       const middle = clamp(-coast[i] / 4.5);
@@ -445,18 +511,17 @@ const mix = Buffer.alloc(W * H * 4);
 const shape = Buffer.alloc(W * H * 3);
 for (let i = 0; i < W * H; i++) {
   // How much of each clay lies here; green is what shows through.
-  const yellow = Math.max(0.5 * smooth(0.04, 0.22, desert[i]), smooth(0.3, 0.44, desert[i]),
-    0.45 * smooth(0.02, 0.14, hills[i]), smooth(0.2, 0.32, hills[i]));
-  const woods = smooth(0.25, 0.7, forest[i]) * 0.9 * (1 - yellow);
+  const yellow = gold[i];
+  const woods = wood[i] * 0.9 * (1 - yellow);
   mix[i * 4] = clamp(Math.round(128 + yellow * 127 - woods * 127), 0, 255);
-  // Brown rock in the mountains and a little of it on their skirts, pale sand in the heart of the deserts.
-  mix[i * 4 + 1] = Math.round(Math.max(smooth(0.45, 0.58, hills[i]), 0.4 * smooth(0.2, 0.34, hills[i])) * 255);
-  mix[i * 4 + 2] = Math.round(smooth(0.62, 0.85, desert[i]) * 255);
+  // Brown rock in the mountains, pale sand in the heart of the deserts.
+  mix[i * 4 + 1] = Math.round(stone[i] * 255);
+  mix[i * 4 + 2] = Math.round(sandy[i] * 255);
   mix[i * 4 + 3] = Math.round((1 - ice[i]) * 255);
   shape[i * 3] = clamp(Math.round((height[i] - LOW) / SPAN * 255), 0, 255);
   shape[i * 3 + 1] = clamp(Math.round(128 + coast[i] * 16), 0, 255);
   // Rivers on land, the lighter swirls at sea.
-  shape[i * 3 + 2] = Math.round((land[i] ? water[i] : patch[i]) * 255);
+  shape[i * 3 + 2] = Math.round((land[i] ? bank[i] : patch[i]) * 255);
 }
 await sharp(shape, { raw: { width: W, height: H, channels: 3 } }).webp({ lossless: true, effort: 5 }).toFile(`${folder}clay-shape.webp`);
 await sharp(mix, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 90, effort: 5 }).toFile(`${folder}clay-mix.webp`);
