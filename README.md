@@ -90,7 +90,7 @@ repositories need an appropriately scoped checkout token.
 
 Oblong Grape is the parent creative company. `src/data/divisions.ts` records the
 four divisions and the requested project families. Labs (`/labs/`) contains all
-technical and experimental applications, including MapState, GrowState, MonochromePod,
+technical and experimental applications, including MapState, MonochromePod,
 GIS consulting and training. Audio (`/audio/`) contains music software and
 instruments. Records (`/records/`) contains independent music releases.
 Studio (`/studio/`) is a placeholder page for visual art and prints; nothing is

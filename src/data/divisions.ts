@@ -8,7 +8,7 @@ export const divisions = [
   {
     name: 'Labs', formalName: 'Oblong Labs', href: '/labs/', label: 'Experiments & technology',
     description: 'Experimental and technical software. GIS, mapping, data management and tools for working with the world.',
-    projects: ['MapState', 'GrowState', 'MonochromePod', 'GIS consulting and training'],
+    projects: ['MapState', 'MonochromePod', 'GIS consulting and training'],
     links: [{ label: 'MapState', href: '/mapstate/' }, { label: 'Explore Labs', href: '/labs/' }],
   },
   {

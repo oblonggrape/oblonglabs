@@ -3,7 +3,6 @@ import mapstateIcon from '../../Assets/AppIcons/mapstate.png';
 import chopwellIcon from '../../Assets/AppIcons/chopwell.png';
 import monochromepodIcon from '../../Assets/AppIcons/monochromepod.png';
 import aquastateIcon from '../../Assets/AppIcons/aquastate.png';
-import growstateIcon from '../../Assets/AppIcons/growstate.png';
 import macremoteIcon from '../../Assets/AppIcons/macremote.png';
 import earthIcon from '../../Assets/AppIcons/earth-16.png';
 import omahaIcon from '../../Assets/AppIcons/omaha-og7.png';
@@ -53,7 +52,6 @@ export const products: Product[] = [
     linkKind: 'testflight',
     linkLabel: 'Try the TestFlight beta',
   },
-  { name: 'GrowState', icon: growstateIcon, category: 'Plant journal', description: 'A plant journal for tracking care, progress photos and harvests.', color: 'vegetation', platform: 'Mac, iPhone and iPad', url: 'https://apps.apple.com/us/app/growstate/id6825913906', linkKind: 'app-store', linkLabel: 'View on the App Store' },
 ];
 
 export const labProjects: Product[] = [
